@@ -11,11 +11,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Calls polling methods synchronously; never constructs a live monitoring worker. */
 class SamplingRegressionTest {
     private AnalysisThread monitor(int seconds, int version, Preference.EventTypes mode) throws Exception {
-        AnalysisThread monitor = new AnalysisThread();
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+        AnalysisThread monitor = new AnalysisThread(() -> clock.getAndAdd(seconds * 1_000_000_000L));
         field(monitor, "preference", new Preference(seconds, true, mode));
         field(monitor, "databaseVersion", version);
         field(monitor, "currentMonitorType", mode);
-        field(monitor, "trashPointer", 5); // Bypass legacy warm-up to exercise steady-state samples.
         return monitor;
     }
 
@@ -74,9 +74,9 @@ class SamplingRegressionTest {
 
     @Test void classSamplingAggregatesWaitTimeAndCpu() throws Exception {
         AnalysisThread monitor = monitor(2,19,Preference.EventTypes.ForegroundOnly);
-        monitor.pollWaitEventClasses(new Jdbc(new Object[][]{{"User I/O",100L,200L}},
+        monitor.pollWaitEventClasses(new Jdbc(new Object[][]{{"read",100L,200L,"User I/O"}},
                 new Object[][]{{1000L,"DB CPU"},{2000L,"DB time"},{500L,"background cpu time"}}).connection());
-        monitor.pollWaitEventClasses(new Jdbc(new Object[][]{{"User I/O",120L,260L}},
+        monitor.pollWaitEventClasses(new Jdbc(new Object[][]{{"read",120L,260L,"User I/O"}},
                 new Object[][]{{1020L,"DB CPU"},{2080L,"DB time"},{510L,"background cpu time"}}).connection());
         assertEquals(30,monitor.getWaitEventClasses().get("User I/O").getTimeWaited());
         assertEquals(10,monitor.getWaitEventClasses().get("CPU Time").getTimeWaited());
@@ -91,6 +91,38 @@ class SamplingRegressionTest {
         assertTrue(monitor.getWaitEvents().isEmpty());
     }
 
+    @Test void combinedModeIncludesBackgroundCpuAndModeChangesResetBaselines() throws Exception {
+        AnalysisThread monitor=monitor(1,19,Preference.EventTypes.BothForegroundAndBackground);
+        monitor.pollWaitEvents(new Jdbc(new Object[][]{{"read",100L,100L,"User I/O"}},new Object[][]{{1000L,"DB CPU"},{500L,"background cpu time"}}).connection());
+        monitor.pollWaitEvents(new Jdbc(new Object[][]{{"read",110L,110L,"User I/O"}},new Object[][]{{1020L,"DB CPU"},{510L,"background cpu time"}}).connection());
+        assertEquals(30,monitor.getWaitEventClasses().get("CPU Time").getTimeWaited());
+        field(monitor,"preference",new Preference(1,true,Preference.EventTypes.ForegroundOnly));
+        Jdbc next=new Jdbc(new Object[][]{{"read",1000L,1000L,"User I/O"}},new Object[][]{{2000L}});
+        monitor.pollWaitEvents(next.connection());
+        assertTrue(next.sql.get(0).contains("total_waits_fg"));
+        assertEquals(0,monitor.getWaitEventClasses().get("User I/O").getTimeWaited());
+    }
+
+    @Test void changingRefreshDoesNotRescaleTheCumulativeBaseline() throws Exception {
+        AnalysisThread monitor=monitor(2,19,Preference.EventTypes.ForegroundOnly);
+        monitor.pollWaitEvents(new Jdbc(new Object[][]{{"read",100L,200L,"User I/O"}},new Object[][]{{1000L}}).connection());
+        field(monitor,"preference",new Preference(10,true,Preference.EventTypes.ForegroundOnly));
+        monitor.pollWaitEvents(new Jdbc(new Object[][]{{"read",120L,260L,"User I/O"}},new Object[][]{{1020L}}).connection());
+        assertEquals(30,monitor.getWaitEventClasses().get("User I/O").getTimeWaited());
+    }
+
+    @Test void secondQueryFailureDoesNotPublishHalfASample() throws Exception {
+        AnalysisThread monitor=monitor(1,19,Preference.EventTypes.ForegroundOnly);
+        monitor.pollWaitEvents(new Jdbc(new Object[][]{{"read",100L,200L,"User I/O"}},new Object[][]{{1000L}}).connection());
+        com.dom.waitmonitor.dbmonitor.SampleSnapshot before=monitor.getSnapshot();
+        Jdbc failed=new Jdbc(new Object[][]{{"read",120L,260L,"User I/O"}},new Object[][]{{1020L}});
+        failed.failure=new SQLException("CPU query failed");
+        failed.failAtQuery=2;
+        assertThrows(SQLException.class,()->monitor.pollWaitEvents(failed.connection()));
+        assertSame(before,monitor.getSnapshot());
+        assertEquals(2,failed.closedStatements);
+    }
+
     private WaitEvent event(List<WaitEvent> events, String name) {
         return events.stream().filter(e -> e.getEvent().equals(name)).findFirst().orElseThrow(AssertionError::new);
     }
@@ -101,7 +133,12 @@ class SamplingRegressionTest {
         final List<String> sql = new ArrayList<>();
         int closedStatements, closedResults;
         SQLException failure;
-        Jdbc(Object[][] waits,Object[][] cpu) { this.waits=waits; this.cpu=cpu; }
+        int failAtQuery=1, queryCount;
+        Jdbc(Object[][] waits,Object[][] cpu) {
+            this.waits=waits;
+            this.cpu=new Object[cpu.length][];
+            for(int i=0;i<cpu.length;i++) this.cpu[i]=new Object[]{((Number)cpu[i][0]).longValue()*10000, cpu[i].length>1?cpu[i][1]:"DB CPU"};
+        }
         Connection connection() {
             return proxy(Connection.class,(p,m,args) -> {
                 if (m.getName().equals("prepareStatement")) {
@@ -115,7 +152,7 @@ class SamplingRegressionTest {
             return proxy(PreparedStatement.class,(p,m,args) -> {
                 switch(m.getName()) {
                     case "setQueryTimeout": assertEquals(10, args[0]); return null;
-                    case "executeQuery": if(failure!=null) throw failure; return result(rows);
+                    case "executeQuery": if(++queryCount==failAtQuery && failure!=null) throw failure; return result(rows);
                     case "close": closedStatements++; return null;
                     default: throw new AssertionError("Unexpected statement call: "+m.getName());
                 }

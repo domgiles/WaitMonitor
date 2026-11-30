@@ -9,12 +9,21 @@ This summary describes the checked-in source and build configuration. It does no
 ## Monitoring and display
 
 - Each configured database has its own `AnalysisThread` for connection management and polling, plus a `WaitChart` panel and update thread.
-- Queries read non-idle events from `V$SYSTEM_EVENT`, CPU and database time from `V$SYS_TIME_MODEL`, and CPU information from `V$OSSTAT` or `V$PARAMETER`, depending on platform.
-- Successive cumulative samples are used to calculate interval changes, normalized by the configured refresh interval.
+- Queries read non-idle events from `V$SYSTEM_EVENT`, CPU time from `V$SYS_TIME_MODEL`, and CPU information from `V$OSSTAT` or `V$PARAMETER`, depending on platform.
+- Successive cumulative samples are used to calculate interval changes, normalized by actual elapsed monotonic time. Raw cumulative values are subtracted before rates are rounded.
 - The event table contains up to nine wait events plus a synthetic CPU Time entry. Its percentages use the sum of those displayed entries, rather than all database time.
 - The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. The custom chart is `com.dom.util.graphs.Chart`, supplied through the SwingBench dependency.
 - Charts are configured for 120 ticks. This is a rolling display, not a persistent historical database.
 - Oracle version branches use foreground-specific counters on version 11 and later when Foreground Only is selected. The version 10-and-earlier branch uses combined counters regardless of that preference. These branches do not constitute a tested compatibility guarantee.
+
+A complete poll now reads event counters and CPU counters once, derives class
+aggregates from those same events, and atomically publishes a `SampleSnapshot`.
+Snapshots retain their sequence, completion timestamp and CPU count; defensive
+copies prevent readers from mutating published data. Failed queries leave the
+previous snapshot intact. The first reading, a decreased counter, a reconnect or
+a monitoring-mode change establishes a baseline with zero rates. Zero totals
+produce zero percentages. Combined mode includes background CPU time. CSV
+records retain long-valued rates; chart inputs saturate at the integer limit.
 
 ## Controls and preferences
 
@@ -204,7 +213,7 @@ The distribution also contains `dbtimemonitor/bin/dbtimemonitor` and `dbtimemoni
 
 - A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
 - Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Recoverable polling failures now reconnect; non-retryable failures stop only that monitor. Normal shutdown cancels the worker group and waits up to five seconds.
-- Background threads perform polling and some UI updates; the implementation does not consistently confine Swing updates to the event-dispatch thread.
+- Chart and table updates run on the Swing event-dispatch thread. Each chart worker waits for its update before scheduling another, preventing an accumulating UI queue. The table retains one completed sample while it is rendered.
 - Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.
 - `build.properties` records a build counter and generated timestamp, rather than a comprehensive release history.

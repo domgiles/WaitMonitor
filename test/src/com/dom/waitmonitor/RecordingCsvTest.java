@@ -53,6 +53,13 @@ class RecordingCsvTest {
         assertEquals(HEADER + "Main DB,20:15:18," + METRICS, output.toString());
     }
 
+    @Test void recordingsPreserveValuesLargerThanIntegerRange() {
+        StringWriter output=new StringWriter();
+        Number[] values={4000000000L,0,0,0,0,0,0,0,0,0,0,0};
+        RecordingCsv.writeSample(new PrintWriter(output),"DB","time",values);
+        assertTrue(output.toString().startsWith("DB,time,4000000000,"));
+    }
+
     @Test void invalidSampleDoesNotWriteAPartialRow() {
         StringWriter output = new StringWriter();
         PrintWriter writer = new PrintWriter(output);

@@ -5,6 +5,7 @@ import com.dom.util.Constants.State;
 import com.dom.util.graphs.Chart;
 import com.dom.waitmonitor.dbmonitor.AnalysisThread;
 import com.dom.waitmonitor.dbmonitor.WaitEvent;
+import com.dom.waitmonitor.dbmonitor.SampleSnapshot;
 import com.jgoodies.forms.layout.CellConstraints;
 import com.jgoodies.forms.layout.FormLayout;
 
@@ -27,6 +28,9 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     private AbstractTableModel waitEventsModel = null;
     private AnalysisThread analysisThread = null;
     private String displayName;
+    private List<WaitEvent> displayedEvents = java.util.Collections.emptyList();
+    private SampleSnapshot displayedSnapshot = SampleSnapshot.empty();
+    private volatile boolean stopped;
     private int oldCPUCount = 0;
     private Chart chart = null;
     private final Color greenColor = new Color(4, 203, 0);
@@ -36,8 +40,8 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     private final JTable topWaitEventsTable = new JTable();
     private LookAndFeel lookAndFeel = LookAndFeel.BLACK;
     private Preference preferences = null;
-    private State state = State.RUNNING;
-    private State requestedState = state;
+    private volatile State state = State.RUNNING;
+    private volatile State requestedState = state;
     private static final int NUMBEROFTICKS = 120;
     private static final Logger logger = Logger.getLogger(WaitChart.class.getName());
     private static final String[] COLUMNS = new String[]{"Wait Event", "Wait %", "Time Waited", "Waits"};
@@ -123,14 +127,14 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
 
     private void displayCPUCount() {
         HashMap<String, Integer> cpuInfo = new HashMap<>();
-        if (oldCPUCount != analysisThread.getCpuCount()) {
+        if (oldCPUCount != displayedSnapshot.getCpuCount()) {
             if (analysisThread != null) {
-                cpuInfo.put("CPUCores", analysisThread.getCpuCount() * 100);
+                cpuInfo.put("CPUCores", displayedSnapshot.getCpuCount() * 100);
                 chart.setAdditionalValueLines(cpuInfo);
-                logger.fine("CPU Count = " + analysisThread.getCpuCount());
+                logger.fine("CPU Count = " + displayedSnapshot.getCpuCount());
             }
             assert analysisThread != null;
-            oldCPUCount = analysisThread.getCpuCount();
+            oldCPUCount = displayedSnapshot.getCpuCount();
         }
 
     }
@@ -141,7 +145,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
             public int getRowCount() {
                 int result = 0;
                 if (analysisThread != null) {
-                    List<WaitEvent> events = analysisThread.getWaitEvents();
+                    List<WaitEvent> events = displayedEvents;
                     result = events.size();
                 }
                 return result;
@@ -154,7 +158,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
             public Object getValueAt(int row, int column) {
                 Object result = null;
                 if (analysisThread != null) {
-                    List<WaitEvent> events = analysisThread.getWaitEvents();
+                    List<WaitEvent> events = displayedEvents;
                     WaitEvent we = events.get(row);
                     if (column == 0) {
                         result = we.getEvent();
@@ -217,74 +221,57 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     public void run() {
         try {
             while (!Thread.currentThread().isInterrupted()) {
-                switch (getState()) {
-                    case RUNNING:
-                        if (analysisThread != null) {
-                            if (analysisThread.isConnected()) {
-//                            chart.hideMessage();
-                                displayCPUCount();
-                                chart.putData(convertWaits(analysisThread.getWaitEventClasses()));
-//                            chart.setRefreshRate(preferences.getRefreshRate());
-                                chart.setDisplayMessage("");
-                                waitEventsModel.fireTableDataChanged();
-                            } else {
-                                if (analysisThread.isInError()) {
-                                    chart.setDisplayMessage(String.format("Can't connect to the database : %s",analysisThread.getErrorMessage()));
-                                } else {
-                                    chart.setDisplayMessage("Attempting to connect to the database : " + analysisThread.getConnectString().substring(analysisThread.getConnectString().indexOf("@") + 1, analysisThread.getConnectString().length()));
-                                }
-
-                                Integer[] result = new Integer[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-                                displayCPUCount();
-                                chart.putData(result);
-                                chart.setRefreshRate((long) preferences.getRefreshRate());
-
-                                waitEventsModel.fireTableDataChanged();
-                            }
-                        }
-                        break;
-                    case STOPPED:
-                        setDoingNothing();
-                        break;
-                    case DOINGNOTHING:
-                        Thread.sleep(preferences.getRefreshRate());
-                }
+                SampleSnapshot sample = analysisThread.getSnapshot();
+                boolean connected = analysisThread.isConnected();
+                String message = analysisThread.isInError() ? "Can't connect to the database : " + analysisThread.getErrorMessage()
+                        : "Attempting to connect to the database : " + analysisThread.getShortConnectString();
+                SwingUtilities.invokeAndWait(() -> {
+                    if (stopped) return;
+                    displayedSnapshot = sample;
+                    displayedEvents = sample.getEvents();
+                    displayCPUCount();
+                    chart.setRefreshRate(preferences.getRefreshRate());
+                    chart.setDynamicallyReset(preferences.isDynamicallyReset());
+                    chart.setDisplayMessage(connected ? "" : message);
+                    try {
+                        chart.putData(connected ? convertWaits(sample.getClasses()) : new Integer[]{0,0,0,0,0,0,0,0,0,0,0,0});
+                    } catch (Exception e) { throw new IllegalStateException("Unable to update chart", e); }
+                    waitEventsModel.fireTableDataChanged();
+                });
                 Thread.sleep(preferences.getRefreshRate());
-                moveToRequestedState();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "run()", e);
+            logger.log(Level.SEVERE, "Chart update stopped", e);
+        } finally {
+            stopped = true;
         }
     }
-    //
 
     public String getDisplayName() {
         return displayName;
     }
 
-    public Integer[] getRecordingValues() {
-        return convertWaits(analysisThread == null ? null : analysisThread.getWaitEventClasses());
+    private static final String[] RECORDING_METRICS = {"CPU Time", "Scheduler", "User I/O", "System I/O", "Concurrency", "Application", "Commit", "Configuration", "Administrative", "Network", "Queuing", "Other"};
+
+    public Long[] getRecordingValues() {
+        return recordingValues(analysisThread == null ? java.util.Collections.emptyMap() : analysisThread.getSnapshot().getClasses());
     }
 
-    private Integer[] convertWaits(Map<String, WaitEvent> map) {
-        Integer[] result = new Integer[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-        if (map != null) {
-            result[0] = (map.get("CPU Time") != null) ? (int) map.get("CPU Time").getTimeWaited() : 0;
-            result[1] = (map.get("Scheduler") != null) ? (int) map.get("Scheduler").getTimeWaited() : 0;
-            result[2] = (map.get("User I/O") != null) ? (int) map.get("User I/O").getTimeWaited() : 0;
-            result[3] = (map.get("System I/O") != null) ? (int) map.get("System I/O").getTimeWaited() : 0;
-            result[4] = (map.get("Concurrency") != null) ? (int) map.get("Concurrency").getTimeWaited() : 0;
-            result[5] = (map.get("Application") != null) ? (int) map.get("Application").getTimeWaited() : 0;
-            result[6] = (map.get("Commit") != null) ? (int) map.get("Commit").getTimeWaited() : 0;
-            result[7] = (map.get("Configuration") != null) ? (int) map.get("Configuration").getTimeWaited() : 0;
-            result[8] = (map.get("Administrative") != null) ? (int) map.get("Administrative").getTimeWaited() : 0;
-            result[9] = (map.get("Network") != null) ? (int) map.get("Network").getTimeWaited() : 0;
-            result[10] = (map.get("Queuing") != null) ? (int) map.get("Queuing").getTimeWaited() : 0;
-            result[11] = (map.get("Other") != null) ? (int) map.get("Other").getTimeWaited() : 0;
+    private Long[] recordingValues(Map<String, WaitEvent> values) {
+        Long[] result = new Long[RECORDING_METRICS.length];
+        for (int i=0; i<result.length; i++) {
+            WaitEvent event=values.get(RECORDING_METRICS[i]);
+            result[i]=event==null ? 0L : event.getTimeWaited();
         }
+        return result;
+    }
 
+    private Integer[] convertWaits(Map<String, WaitEvent> values) {
+        Long[] rates=recordingValues(values);
+        Integer[] result=new Integer[rates.length];
+        for (int i=0; i<result.length; i++) result[i]=(int)Math.min(Integer.MAX_VALUE,Math.max(0,rates[i]));
         return result;
     }
 

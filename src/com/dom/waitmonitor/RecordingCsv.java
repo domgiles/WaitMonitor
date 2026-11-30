@@ -14,14 +14,14 @@ final class RecordingCsv {
         writer.print(HEADER + "\r\n");
     }
 
-    static void writeSample(PrintWriter writer, String name, String time, Integer[] values) {
+    static void writeSample(PrintWriter writer, String name, String time, Number[] values) {
         if (name == null || name.trim().isEmpty()) throw new IllegalArgumentException("DisplayName is required");
         Objects.requireNonNull(time, "time");
         if (values == null || values.length != METRIC_COUNT) {
             throw new IllegalArgumentException("A recording sample requires twelve metrics");
         }
         StringBuilder row = new StringBuilder(escape(name)).append(',').append(escape(time));
-        for (Integer value : values) row.append(',').append(Objects.requireNonNull(value, "metric"));
+        for (Number value : values) row.append(',').append(Objects.requireNonNull(value, "metric"));
         writer.print(row.append("\r\n").toString());
     }
 

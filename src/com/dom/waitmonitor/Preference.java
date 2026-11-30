@@ -6,19 +6,19 @@ import java.util.List;
 
 public class Preference {
 
-    private int refreshRate = 1;
-    private boolean dynamicallyReset = false;
+    private volatile int refreshRate = 1;
+    private volatile boolean dynamicallyReset = false;
 
     public enum EventTypes {
         ForegroundOnly,
         BothForegroundAndBackground;
     }
-    private EventTypes monitoredEvents = EventTypes.ForegroundOnly;
+    private volatile EventTypes monitoredEvents = EventTypes.ForegroundOnly;
 
-    private List<PreferenceListener> preferenceListeners = new ArrayList<PreferenceListener>();
+    private List<PreferenceListener> preferenceListeners = new java.util.concurrent.CopyOnWriteArrayList<PreferenceListener>();
 
     public void setMonitoredEvents(Preference.EventTypes monitoredEvents) {
-        this.monitoredEvents = monitoredEvents;
+        this.monitoredEvents = java.util.Objects.requireNonNull(monitoredEvents);
         firePreferenceChanged();
     }
 
@@ -31,12 +31,14 @@ public class Preference {
     }
 
     public Preference(int refreshRate, boolean dynamicallyReset, Preference.EventTypes monitoredEvent) {
+        if (refreshRate < 1 || refreshRate > 10) throw new IllegalArgumentException("Refresh rate must be between 1 and 10 seconds");
         this.refreshRate = refreshRate;
         this.dynamicallyReset = dynamicallyReset;
-        this.monitoredEvents = monitoredEvent;
+        this.monitoredEvents = java.util.Objects.requireNonNull(monitoredEvent);
     }
 
     public void setRefreshRate(int refreshRate) {
+        if (refreshRate < 1 || refreshRate > 10) throw new IllegalArgumentException("Refresh rate must be between 1 and 10 seconds");
         this.refreshRate = refreshRate;
         firePreferenceChanged();
     }

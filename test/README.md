@@ -58,16 +58,17 @@ so sibling-project tests and legacy bundled JUnit classes are not discovered.
 
 The polling tests instantiate the existing no-argument AnalysisThread and set
 private configuration reflectively because its configuration is not yet exposed
-through a dedicated sampling dependency. Constructors now configure objects only;
+through the monitoring configuration API. Pure calculation tests use SampleCalculator directly. Constructors now configure objects only;
 WorkerGroup starts their Runnable tasks explicitly. This is a temporary test
 adapter, not a recommended design;
 replace it with constructor-injected dependencies when that refactor is approved.
 The JDBC double rejects unexpected API calls instead of silently accepting them.
 
 This suite protects selected existing behaviour, not overall correctness or
-thread safety. It deliberately does not freeze known defects such as refresh
-changes corrupting deltas, zero-total percentages, retry loops or counter-reset
-spikes. Process termination on worker failure is now covered by a regression
+thread safety. Sampling tests now cover actual elapsed time, zero totals,
+counter resets, refresh and mode changes, background CPU, defensive snapshots,
+partial query failure, class aggregation and long-valued CSV data. A headless
+Swing test verifies event-thread model updates with one retained sample. Process termination on worker failure is now covered by a regression
 test. The legacy Oracle and cipher cases document
 compatibility obligations; revise them deliberately when support is retired.
 Worker tests cover failure containment, active/invalid connection cleanup,
@@ -81,7 +82,7 @@ Connection recovery tests cover error classification, capped backoff, local
 timeout properties, administrative-user syntax, retries ending on authentication
 failure and interruption during backoff.
 Real Oracle integration, graphical window-disposal integration, real driver
-timeouts, and cross-thread sample publication still need additional tests.
+timeouts, and longer concurrency/load testing remain outstanding.
 
 ## Code quality and modernization backlog
 
