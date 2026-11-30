@@ -1,1 +1,7 @@
-java -cp ../launcher LauncherBootstrap -executablename waitmonitor waitmonitor %1 %2 %3 %4 %5 %6 %7 %8
+@echo off
+setlocal
+pushd "%~dp0" || exit /b 1
+java -jar "..\lib\waitmonitor.jar" %*
+set "WAITMONITOR_EXIT=%ERRORLEVEL%"
+popd
+exit /b %WAITMONITOR_EXIT%

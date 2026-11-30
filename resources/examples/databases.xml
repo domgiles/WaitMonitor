@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<WaitMonitor xmlns="http://www.dominicgiles.com/waitmonitor" Title="Database Time Monitor">
+    <MonitoredDatabase>
+        <DisplayName>Example Database</DisplayName>
+        <Username>monitor_user</Username>
+        <Password>replace-with-database-password</Password>
+        <ConnectString>//database-host/service-name</ConnectString>
+    </MonitoredDatabase>
+</WaitMonitor>

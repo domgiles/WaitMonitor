@@ -189,11 +189,11 @@ The build uses Apache Ant (`build.xml`), with an Ivy descriptor (`ivy.xml`) for 
 | --- | --- |
 | `compile` | Creates output directories, increments `build.number` in `build.properties`, and compiles sources |
 | `run` | Compiles and launches the application using classes, resources, SwingBench utilities and `lib/` |
-| `createjar` (default) | Cleans output, compiles, then packages `jar/waitmonitor.jar` |
+| `createjar` (default) | Cleans output, compiles, then packages `jar/waitmonitor.jar` with sibling dependency JARs |
 | `all` | Depends on `createjar` and `compile`; cleaning occurs through `createjar` |
 | `download-libs` | Installs Ivy and retrieves dependencies into `lib/` |
 | `create waitmonitor jaxb` | Deletes generated JAXB sources, then invokes the configured JDK's `xjc` |
-| `deploy` | Builds and copies the application and selected Oracle JARs to `dbtimemonitor/lib/` |
+| `deploy` | Builds and copies the application and dependencies to `dbtimemonitor/lib/`, plus launch scripts and an example configuration to `bin/` |
 
 Compilation outputs go to `classes/`. The classpath includes `lib/*.jar` and the sibling SwingBench project's `out/production/swingbench` directory. SwingBench supplies shared graph, Oracle connection and logging utilities, and its compiled classes are included in the application JAR. The CPUMonitor directory is declared as a property but is not used by the current compilation or packaging classpaths.
 
@@ -201,8 +201,6 @@ Dependencies include Oracle JDBC and supporting Oracle libraries, JGoodies Forms
 
 ### Existing build issues
 
-- The JAR manifest currently names `com.dom.cpumonitor.WaitMonitorMain`, whereas the source entry point is `com.dom.waitmonitor.WaitMonitorMain`.
-- Oracle JARs, including `ojdbc8.jar`, are excluded from the application JAR. The generated manifest supplies no dependency `Class-Path`, so a standalone `java -jar waitmonitor.jar` command is not a complete launch configuration.
 - The JAXB generation target uses a hardcoded JDK path containing `/Li brary/`. It must be corrected or overridden with a suitable `jdk.dir` before use. The target deletes generated sources before attempting generation.
 - The Oracle Ivy dependency specifies `latest.inegration`, which appears to be a misspelling of `latest.integration`; dependency retrieval needs verification before relying on it.
 - Several paths assume the author's directory layout. Building on another machine requires preparing the sibling SwingBench output and reviewing those paths.
@@ -227,7 +225,30 @@ Override it with `-Drun.dir=/path/to/directory` if needed. Relative configuratio
 and recording paths are resolved against that working directory. As with the
 existing `compile` target, running increments the build counter.
 
-### With Java
+### Packaged release
+
+```bash
+./ant/bin/ant createjar
+java -jar jar/waitmonitor.jar -c databases.xml
+```
+
+The manifest selects `com.dom.waitmonitor.WaitMonitorMain` and references the
+runtime dependency JARs beside it in `jar/`. Keep that directory's JARs together;
+the application JAR alone is not a standalone distribution. Dependencies retain
+their own manifests and service metadata instead of being unpacked into a fat JAR.
+
+`./ant/bin/ant deploy` prepares `dbtimemonitor/lib/` and its launchers. The Unix
+script invokes the release JAR directly and preserves quoted arguments. The
+Windows script anchors itself to its own directory and forwards all arguments.
+Both use the `bin/` directory as their working directory. For a fresh distribution,
+copy `bin/databases.example.xml` to `bin/databases.xml` and edit the placeholders,
+or supply `-c /path/to/databases.xml`. Deployment does not overwrite an existing
+`databases.xml`. Legacy Commons Launcher files may remain but are no longer used.
+Help is parsed before desktop initialization, so `java -jar jar/waitmonitor.jar -h`
+works headlessly. `-Dbuild.number.file=/path/to/counter.properties` can redirect
+the build counter for isolated builds.
+
+### With an explicit Java classpath
 
 With a successfully built application JAR and the dependencies in `lib/`, use an explicit classpath to select the source entry point and include the external Oracle libraries. From the project root on macOS or Linux:
 
@@ -246,8 +267,6 @@ java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -c data
 ```
 
 On Windows, use `;` as the classpath separator and double quotes around the classpath. In an IDE, run `com.dom.waitmonitor.WaitMonitorMain` with the same dependencies and arguments, and include `resources/` on the runtime classpath for images and the schema.
-
-The distribution also contains `dbtimemonitor/bin/dbtimemonitor` and `dbtimemonitor.bat`, which invoke a separate Commons Launcher configuration. Its `launcher.xml` selects the correct entry point and includes `dbtimemonitor/lib/*.jar`. The examples above bypass that launcher. Neither the examples nor the distribution launcher have been runtime-tested as part of this document review.
 
 ## Operational limits
 

@@ -45,6 +45,7 @@ public class WaitMonitorMain {
     public WaitMonitorMain(String[] args) throws Exception {
 
         logger.finest("Starting Run");
+        Map parameters = parseCommandLine(args);
         setMyLookAndFeel();
         SplashWindow splashFrame = null;
         URL imageURL = WaitMonitorMain.class.getClassLoader().getResource("images/databasetimesplash.png");
@@ -54,7 +55,6 @@ public class WaitMonitorMain {
         } else {
             logger.log(Level.SEVERE, "Splash image not found");
         }
-        Map parameters = parseCommandLine(args);
         WaitMonitor wm = null;
         if ((parameters.get(CommandLineOptions.USERNAME) != null) ||
                 (parameters.get(CommandLineOptions.PASSWORD) != null) ||

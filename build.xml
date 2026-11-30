@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="ISO-8859-1" ?>
 <project name="Database Time Monitor" default="createjar" basedir="." xmlns:ivy="antlib:org.apache.ivy.ant">
     <property file="build.properties"/>
+    <property name="build.number.file" location="${basedir}/build.properties"/>
     <property name="libs" location="${basedir}/lib"/>
     <property name="swinghome" location="${basedir}/../swingbench"/>
     <property name="swinglib" location="${swinghome}/lib"/>
@@ -88,8 +89,8 @@
     </target>
 
     <target name="compile" depends="init" description="compile the source ">
-        <buildnumber file="${basedir}/build.properties"/>
-        <javac srcdir="${source.dir}" destdir="${output.dir}" debug="on">
+        <buildnumber file="${build.number.file}"/>
+        <javac srcdir="${source.dir}" destdir="${output.dir}" debug="on" includeantruntime="false">
             <classpath refid="classpath"/>
         </javac>
     </target>
@@ -106,9 +107,16 @@
     </target>
 
     <target name="createjar" depends="clean,compile" description="generate the distribution">
+        <copy todir="${jar.dir}">
+            <fileset dir="${libs}" includes="*.jar"/>
+        </copy>
+        <manifestclasspath property="runtime.manifest.classpath" jarfile="${jar.dir}/waitmonitor.jar">
+            <classpath><fileset dir="${jar.dir}" includes="*.jar" excludes="waitmonitor.jar"/></classpath>
+        </manifestclasspath>
         <jar destfile="${jar.dir}/waitmonitor.jar">
             <manifest>
-                <attribute name="Main-Class" value="com.dom.cpumonitor.WaitMonitorMain"/>
+                <attribute name="Main-Class" value="com.dom.waitmonitor.WaitMonitorMain"/>
+                <attribute name="Class-Path" value="${runtime.manifest.classpath}"/>
             </manifest>
             <fileset dir="${output.dir}">
                 <include name="**/*.class"/>
@@ -127,18 +135,17 @@
             <fileset dir="${basedir}/resources">
                 <include name="**/**.xsd"/>
             </fileset>
-            <zipgroupfileset dir="${libs}" includes="*.jar"
-                             excludes="ojdbc8.jar,ons.jar,oraclepki.jar,orai18m.jar,osdt_cert.jar,osdt_core.jar,simplefan.jar,ucp.jar"/>
         </jar>
     </target>
-    <target name="deploy" depends="clean, createjar">
+    <target name="deploy" depends="createjar" description="Build the application and its runtime distribution">
         <copy todir="${distribution}/lib">
-            <fileset dir="${libs}"
-                     includes="ojdbc8.jar,ons.jar,oraclepki.jar,orai18m.jar,osdt_cert.jar,osdt_core.jar,simplefan.jar,ucp.jar"/>
+            <fileset dir="${jar.dir}" includes="*.jar"/>
         </copy>
-        <copy todir="${distribution}/lib">
-            <fileset file="${basedir}/jar/waitmonitor.jar"/>
+        <copy todir="${distribution}/bin">
+            <fileset dir="${basedir}/dbtimemonitor/bin" includes="dbtimemonitor,dbtimemonitor.bat"/>
         </copy>
+        <copy file="${basedir}/resources/examples/databases.xml" tofile="${distribution}/bin/databases.example.xml"/>
+        <chmod file="${distribution}/bin/dbtimemonitor" perm="755" osfamily="unix"/>
     </target>
 
     <target name="clean-deploy">

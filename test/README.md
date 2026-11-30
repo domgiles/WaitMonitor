@@ -36,6 +36,19 @@ The runner includes the JDK 26+ final-field-mutation fix. CLI rejection tests
 capture and assert their expected error/help output so successful runs do not
 print misleading application errors. Unexpected exceptions still fail the tests.
 
+## Packaged release smoke check
+
+```sh
+python3 test/package-smoke.py
+```
+
+This builds with isolated output and build-counter paths in a temporary directory.
+It verifies the manifest, sibling dependency JARs, resources, example configuration
+loading, JAXB services, legacy password compatibility, headless `-h`, and Unix
+launcher quoting from a directory containing spaces. It does not access Oracle,
+change local configuration, or rewrite release output. Windows launcher execution
+requires a Windows test environment and remains outstanding.
+
 ## Coverage and boundaries
 
 - Event deltas, large counters, zero changes and ranking.
