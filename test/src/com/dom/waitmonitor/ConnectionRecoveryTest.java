@@ -18,7 +18,7 @@ class ConnectionRecoveryTest {
         assertTrue(RetryPolicy.isRetryable(new SQLException("connection lost", "08006")));
         assertFalse(RetryPolicy.isRetryable(new SQLException("unknown SQL error")));
         assertFalse(RetryPolicy.isRetryable(new IllegalArgumentException("invalid wallet")));
-        for (int code : new int[]{1017,28000,28001,1031,942,12154,17067}) {
+        for (int code : new int[]{1017,28000,28001,1031,942,12154,17067,28759,29024}) {
             assertFalse(RetryPolicy.isRetryable(new SQLRecoverableException("permanent", "08006", code)));
         }
         SQLException outer = new SQLRecoverableException("wrapper");

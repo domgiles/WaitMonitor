@@ -14,7 +14,7 @@ public final class RetryPolicy {
             int code = current.getErrorCode();
             String state = current.getSQLState();
             if (code == 1017 || code == 28000 || code == 28001 || code == 1031 || code == 942
-                    || code == 12154 || code == 17067 || (state != null && (state.startsWith("28") || state.startsWith("42")))) return false;
+                    || code == 12154 || code == 17067 || code == 28759 || code == 29024 || (state != null && (state.startsWith("28") || state.startsWith("42")))) return false;
         }
         for (SQLException current = sql; current != null; current = current.getNextException()) {
             String state = current.getSQLState();

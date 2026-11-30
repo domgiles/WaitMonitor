@@ -133,7 +133,7 @@ The schema is `resources/schema/WaitMonitor.xsd`. The root uses the namespace `h
 
 Replace the example credentials before connecting. Each database requires `Username`, `Password`, `ConnectString` and `DisplayName`. The schema rejects missing, empty or whitespace-only display names. `DisplayNameType` derives from `xsd:token`, so XML whitespace is collapsed before checking its minimum length of one character. Optional elements are `Position`, `Comment` and `CredentialsLocation`. The schema accepts these optional fields; that alone does not imply each affects the UI.
 
-On loading a valid file, plaintext passwords are converted to `enc(...)` values and the configuration file is rewritten. The file must therefore be writable when conversion is needed. Loading rejects
+On loading a valid file, literal plaintext passwords are converted to `enc(...)` values and the configuration file is rewritten. The file must therefore be writable when conversion is needed. Loading rejects
 missing files, incomplete database entries and malformed encrypted passwords
 before starting workers or rewriting configuration. XML loading uses the JDK SAX
 parser with DOCTYPE declarations and external entities disabled; schema processing
@@ -150,7 +150,36 @@ This protects against failed writes; it is not a guarantee against power loss. A
 
 Password conversion uses `PBEWithMD5AndDES`, an embedded passphrase, a fixed eight-byte salt and 20 iterations, followed by Base64 encoding. This is reversible credential obfuscation with the decryption material shipped in the application. It should not be described as strong protection for stored credentials.
 
-Oracle Cloud credentials are passed to shared Oracle connection utilities through `CredentialsLocation` or `-cf`. Command-line passwords are visible in process arguments. Startup no longer logs the complete parsed argument map; connection strings are still logged in some paths.
+Passwords can optionally reference an inherited environment variable:
+
+```xml
+<Password>env(SOE_MONITOR_PASSWORD)</Password>
+```
+
+Set that variable before starting Ant or the application. Missing or empty values
+fail startup validation. References are resolved for connection use, never
+converted to `enc(...)` or replaced with secret values when XML is saved. To
+migrate an existing monitor, replace its Password element with the reference;
+existing encrypted values remain supported. This is an opt-in alternative, not
+automatic migration to an OS keychain. Secrets remain in application memory and
+are inherited by the process through its environment.
+
+Oracle Cloud `CredentialsLocation` and `-cf` now accept a ZIP with root-level
+`cwallet.sso` and `tnsnames.ora`. Each monitor extracts its own private temporary
+wallet once and reuses it on reconnect. The JDBC datasource receives its own
+`oracle.net.tns_admin`, `oracle.net.wallet_location` and server-identity checking
+properties, following [Oracle's wallet connection guidance](https://docs.oracle.com/en/cloud/paas/autonomous-database/adbsa/connect-jdbc-thin-wallet.html).
+The application no longer changes JVM-wide wallet/TLS properties or generates
+JKS files with a shared hardcoded password.
+
+Extraction rejects absolute/traversing paths, duplicates, more than 64 entries,
+entries larger than 8 MiB, and total uncompressed data above 32 MiB. Only the two
+required auto-login files are copied; archive `ojdbc.properties` is not loaded.
+Extraction failures remove staged files. Normal worker exit removes its wallet;
+a JVM shutdown hook also attempts cleanup, including when JDBC ignores
+interruption. Forced termination can prevent cleanup. JKS-only and nested-root
+wallet archives are not supported by this path. Oracle Cloud handshake testing
+is still outstanding. Command-line passwords are visible in process arguments. Startup no longer logs the complete parsed argument map; connection strings are still logged in some paths.
 
 ## Build and dependencies
 

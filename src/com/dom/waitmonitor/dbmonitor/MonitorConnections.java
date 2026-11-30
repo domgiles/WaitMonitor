@@ -39,6 +39,20 @@ public final class MonitorConnections {
     }
 
     public static Connection connect(String user, String password, String url) throws SQLException {
-        return dataSource(user, password, url).getConnection();
+        return connect(user,password,url,null);
+    }
+
+    public static OracleDataSource dataSource(String user, String password, String url, WalletCredentials wallet) throws SQLException {
+        OracleDataSource source=dataSource(user,password,url);
+        if(wallet!=null) {
+            Properties properties=source.getConnectionProperties();
+            properties.putAll(wallet.connectionProperties());
+            source.setConnectionProperties(properties);
+        }
+        return source;
+    }
+
+    public static Connection connect(String user, String password, String url, WalletCredentials wallet) throws SQLException {
+        return dataSource(user,password,url,wallet).getConnection();
     }
 }

@@ -31,6 +31,7 @@ public class AnalysisThread implements Runnable {
     private String password = null;
     private String username = null;
     private String credentials = null;
+    private WalletCredentials wallet;
     private int databaseVersion = 10;
     private volatile String errorMessage = null;
 
@@ -61,7 +62,6 @@ public class AnalysisThread implements Runnable {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
         Connection opened = null;
         try {
-            if (credentials != null) OracleUtilities.setupSecureOracleCloudProperties("SBUtilSecurePassw0rd!", credentials);
             opened = connect(username, password, connectString);
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
             ((OracleConnection) opened).setDefaultRowPrefetch(250);
@@ -136,6 +136,11 @@ public class AnalysisThread implements Runnable {
         } finally {
             connected = false;
             closeConnection(connection);
+            if(wallet!=null) {
+                try { wallet.close(); }
+                catch (java.io.IOException e) { logger.log(Level.WARNING,"Unable to remove temporary wallet",e); }
+                wallet=null;
+            }
         }
     }
 
@@ -229,7 +234,8 @@ public class AnalysisThread implements Runnable {
     }
 
     public Connection connect(String username, String password, String connectString) throws Exception {
-        return MonitorConnections.connect(username, password, connectString);
+        if(credentials!=null && wallet==null) wallet=WalletCredentials.open(java.nio.file.Paths.get(credentials));
+        return MonitorConnections.connect(username, password, connectString,wallet);
     }
 
     /** Compatibility entry point; both event and class views now come from one complete reading. */

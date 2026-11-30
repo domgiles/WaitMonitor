@@ -91,6 +91,13 @@ on failed writes, UTF-8 names, and POSIX permission preservation. The legacy Ora
 XML provider is bypassed in favour of the JDK SAX implementation because it lacks
 the required parser security features.
 
+Wallet tests use synthetic ZIP files, not production credentials. They cover
+per-monitor isolation without global TLS changes, path traversal/absolute paths,
+size limits, incomplete archives and cleanup. Password-reference tests cover
+lookup validation and a child-JVM XML load/save round trip with a dummy secret.
+Real Oracle Cloud certificate/handshake and driver-version compatibility testing
+remains outstanding.
+
 ## Code quality and modernization backlog
 
 1. Lifecycle ownership and recording-writer ownership are implemented. Continue

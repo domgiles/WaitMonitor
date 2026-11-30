@@ -48,14 +48,15 @@ public class WaitMonitorFactory {
             if (database.getConnectString()==null || database.getConnectString().trim().isEmpty()) throw new IllegalArgumentException("ConnectString is required for monitor " + index);
             String password=database.getPassword();
             if (password==null || password.isEmpty()) throw new IllegalArgumentException("Password is required for monitor " + index);
-            if (password.startsWith("enc(")) {
+            if (password.startsWith("enc(") || PasswordReference.isReference(password)) {
                 try { decryptPassword(password); }
-                catch (Exception e) { throw new IllegalArgumentException("Invalid encrypted password for monitor " + index); }
+                catch (Exception e) { throw new IllegalArgumentException("Invalid password or password reference for monitor " + index); }
             }
         }
     }
 
     public static String decryptPassword(String password) throws Exception {
+        if(PasswordReference.isReference(password)) return PasswordReference.resolve(password,System::getenv);
         if (password==null || !password.startsWith("enc(") || !password.endsWith(")")) throw new IllegalArgumentException("Invalid encrypted password format");
         String value=password.substring(4,password.length()-1);
         if (value.isEmpty() || !value.matches("[A-Za-z0-9+/]+={0,2}") || value.length()%4!=0) throw new IllegalArgumentException("Invalid encrypted password format");
@@ -78,7 +79,9 @@ public class WaitMonitorFactory {
         boolean passwordChanged = false;
         for (MonitoredDatabase monitoredDatabase : (List<MonitoredDatabase>)waitMonitor.getMonitoredDatabase()) {
             String password = monitoredDatabase.getPassword();
-            if (!password.startsWith("enc(")) {
+            if (PasswordReference.isReference(password)) {
+                PasswordReference.resolve(password,System::getenv);
+            } else if (!password.startsWith("enc(")) {
                 String encryptedPassword = encrypt(password);
                 monitoredDatabase.setPassword("enc(" + encryptedPassword + ")");
                 passwordChanged = true;
