@@ -41,7 +41,7 @@ public class AnalysisThread implements Runnable {
             this.connectString = connectString;
             currentMonitorType = preference.getMonitoredEvents();
             this.username = username;
-            this.password = WaitMonitorFactory.decrypt(password.substring(password.indexOf("(") + 1, password.length() - 1));
+            this.password = WaitMonitorFactory.decryptPassword(password);
             this.preference = preference;
             this.credentials = credentials;
             logger.fine("AnalysisThread configured");

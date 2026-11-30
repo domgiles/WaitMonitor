@@ -57,7 +57,7 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
     public WaitMonitorFrame(WaitMonitor waitMonitor, SplashWindow splash) {
         this.waitMonitor = waitMonitor;
         try {
-            WaitMonitorFactory.validateDisplayNames(waitMonitor);
+            WaitMonitorFactory.validateConfiguration(waitMonitor);
             initSources();
             jbInit();
             displayCharts();

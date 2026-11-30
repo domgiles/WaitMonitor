@@ -2,12 +2,9 @@ package com.dom.waitmonitor;
 
 
 import com.dom.waitmonitor.jaxb.MonitoredDatabase;
-import com.dom.waitmonitor.jaxb.ObjectFactory;
-import com.dom.waitmonitor.jaxb.WaitMonitor;
 import com.dom.waitmonitor.jaxb.WaitMonitor;
 
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 
 import java.security.GeneralSecurityException;
@@ -21,14 +18,7 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.PBEParameterSpec;
 
-import javax.xml.bind.JAXBContext;
-import javax.xml.bind.Marshaller;
-import javax.xml.bind.Unmarshaller;
-import javax.xml.validation.Schema;
-import javax.xml.validation.SchemaFactory;
 
-import java.util.Base64.Encoder;
-import java.util.Base64.Decoder;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -40,32 +30,36 @@ public class WaitMonitorFactory {
     private static final Logger logger = Logger.getLogger(WaitMonitorFactory.class.getName());
 
     public WaitMonitor getCPUMonitorFactory(File file) throws Exception {
-        Object obj = null;
-        logger.fine("Opening file : " + file.getAbsolutePath());
-        if (file.exists()) {
-            JAXBContext jaxbcontext = JAXBContext.newInstance(WaitMonitor.class);
-            Unmarshaller jaxbUnmarshaller = jaxbcontext.createUnmarshaller();
-            SchemaFactory sf = SchemaFactory.newInstance(javax.xml.XMLConstants.W3C_XML_SCHEMA_NS_URI);
-            Schema schema = sf.newSchema(getClass().getClassLoader().getResource("schema/WaitMonitor.xsd"));
-//            java.net.URL url = file.toURL();
-            jaxbUnmarshaller.setSchema(schema);
-            Object obj1 = jaxbUnmarshaller.unmarshal(file);
-            if (obj1 instanceof WaitMonitor) {
-                WaitMonitor waitMonitor = (WaitMonitor)obj1;
-                if (encryptPasswords(waitMonitor)) {
-                    logger.fine("Passwords in clear text. Encrypting them");
-                    saveCPUMonitorFactory(waitMonitor, file);
-                }
-                logger.fine("Nodes to monitor = " + waitMonitor.getMonitoredDatabase().size());
-                return waitMonitor;
-            } else {
-                throw new Exception("The configuration file does not contain a valid TableDataGenerator definition");
-            }
-        } else {
-            ObjectFactory of = new ObjectFactory();
-            return of.createWaitMonitor();
-        }
+        WaitMonitor configuration=ConfigurationXml.read(file.toPath());
+        validateConfiguration(configuration);
+        if (encryptPasswords(configuration)) saveCPUMonitorFactory(configuration,file);
+        return configuration;
+    }
 
+    public static void validateConfiguration(WaitMonitor configuration) {
+        if (configuration == null || configuration.getMonitoredDatabase().isEmpty()) {
+            throw new IllegalArgumentException("At least one monitored database is required");
+        }
+        validateDisplayNames(configuration);
+        int index=0;
+        for (MonitoredDatabase database:configuration.getMonitoredDatabase()) {
+            index++;
+            if (database.getUsername()==null || database.getUsername().trim().isEmpty()) throw new IllegalArgumentException("Username is required for monitor " + index);
+            if (database.getConnectString()==null || database.getConnectString().trim().isEmpty()) throw new IllegalArgumentException("ConnectString is required for monitor " + index);
+            String password=database.getPassword();
+            if (password==null || password.isEmpty()) throw new IllegalArgumentException("Password is required for monitor " + index);
+            if (password.startsWith("enc(")) {
+                try { decryptPassword(password); }
+                catch (Exception e) { throw new IllegalArgumentException("Invalid encrypted password for monitor " + index); }
+            }
+        }
+    }
+
+    public static String decryptPassword(String password) throws Exception {
+        if (password==null || !password.startsWith("enc(") || !password.endsWith(")")) throw new IllegalArgumentException("Invalid encrypted password format");
+        String value=password.substring(4,password.length()-1);
+        if (value.isEmpty() || !value.matches("[A-Za-z0-9+/]+={0,2}") || value.length()%4!=0) throw new IllegalArgumentException("Invalid encrypted password format");
+        return decrypt(value);
     }
 
     public static void validateDisplayNames(WaitMonitor configuration) {
@@ -124,12 +118,9 @@ public class WaitMonitorFactory {
         return Base64.decodeBase64(property);
     }
 
-    public static void saveCPUMonitorFactory(WaitMonitor waitMonitor, File file) throws Exception {
-        JAXBContext jaxbcontext = JAXBContext.newInstance("com.dom.waitmonitor.jaxb");
-        Marshaller marshaller = jaxbcontext.createMarshaller();
-        marshaller.setProperty("jaxb.formatted.output", true);
-        marshaller.marshal(waitMonitor, new FileWriter(file));
-        logger.fine("Saving file : " + file.getAbsolutePath());
+    public static void saveCPUMonitorFactory(WaitMonitor configuration, File file) throws Exception {
+        validateConfiguration(configuration);
+        ConfigurationXml.save(configuration,file.toPath());
+        logger.fine("Configuration saved");
     }
-
 }

@@ -85,6 +85,12 @@ failure and interruption during backoff.
 Real Oracle integration, graphical window-disposal integration, real driver
 timeouts, and longer concurrency/load testing remain outstanding.
 
+Configuration safety tests cover missing files, external-entity/DOCTYPE rejection,
+incomplete inputs, malformed encrypted passwords, preservation of original files
+on failed writes, UTF-8 names, and POSIX permission preservation. The legacy Oracle
+XML provider is bypassed in favour of the JDK SAX implementation because it lacks
+the required parser security features.
+
 ## Code quality and modernization backlog
 
 1. Lifecycle ownership and recording-writer ownership are implemented. Continue

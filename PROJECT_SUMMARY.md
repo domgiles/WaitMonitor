@@ -133,7 +133,18 @@ The schema is `resources/schema/WaitMonitor.xsd`. The root uses the namespace `h
 
 Replace the example credentials before connecting. Each database requires `Username`, `Password`, `ConnectString` and `DisplayName`. The schema rejects missing, empty or whitespace-only display names. `DisplayNameType` derives from `xsd:token`, so XML whitespace is collapsed before checking its minimum length of one character. Optional elements are `Position`, `Comment` and `CredentialsLocation`. The schema accepts these optional fields; that alone does not imply each affects the UI.
 
-On loading a valid file, plaintext passwords are converted to `enc(...)` values and the configuration file is rewritten. The file must therefore be writable when conversion is needed. An `enc(...)` value must contain actual application-generated ciphertext, not an arbitrary placeholder.
+On loading a valid file, plaintext passwords are converted to `enc(...)` values and the configuration file is rewritten. The file must therefore be writable when conversion is needed. Loading rejects
+missing files, incomplete database entries and malformed encrypted passwords
+before starting workers or rewriting configuration. XML loading uses the JDK SAX
+parser with DOCTYPE declarations and external entities disabled; schema processing
+also denies external DTD and schema access.
+
+Saving validates the complete configuration and writes UTF-8 to a temporary file
+in the same directory, closing it before atomic replacement. A failed write leaves
+the previous file intact and removes the temporary file. Existing POSIX permission
+bits are preserved. Symbolic-link destinations and filesystems without atomic
+replacement support fail explicitly instead of using a destructive fallback.
+This protects against failed writes; it is not a guarantee against power loss. An `enc(...)` value must contain actual application-generated ciphertext, not an arbitrary placeholder.
 
 ### Credential handling
 

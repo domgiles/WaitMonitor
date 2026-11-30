@@ -77,7 +77,7 @@ public class WaitMonitorMain {
             String displayName = (String)parameters.get(CommandLineOptions.DISPLAYNAME);
             md.setDisplayName(displayName == null ? md.getConnectString() : displayName);
             wm.getMonitoredDatabase().add(md);
-            WaitMonitorFactory.validateDisplayNames(wm);
+            WaitMonitorFactory.validateConfiguration(wm);
             WaitMonitorFactory.encryptPasswords(wm);
         } else {
             WaitMonitorFactory wmf = new WaitMonitorFactory();
