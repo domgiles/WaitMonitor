@@ -2,12 +2,16 @@
 """Build and exercise the release in temporary directories, without Oracle or a GUI."""
 from pathlib import Path
 import os
+import argparse
 import subprocess
 import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("--libs", type=Path, default=ROOT / "lib")
+options = parser.parse_args()
 
 
 def run(arguments, cwd):
@@ -24,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
     classes.mkdir()
     jars.mkdir()
     run([str(ROOT / "ant/bin/ant"), "deploy", f"-Doutput.dir={classes}",
-         f"-Djar.dir={jars}", f"-Ddistribution={distribution}",
+         f"-Djar.dir={jars}", f"-Ddistribution={distribution}", f"-Dlibs={options.libs.resolve()}",
          f"-Dbuild.number.file={work / 'build.properties'}"], ROOT)
     jar = jars / "waitmonitor.jar"
     with zipfile.ZipFile(jar) as archive:

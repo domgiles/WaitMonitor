@@ -1,52 +1,51 @@
 <?xml version="1.0" encoding="ISO-8859-1" ?>
 <project name="Database Time Monitor" default="createjar" basedir="." xmlns:ivy="antlib:org.apache.ivy.ant">
     <property file="build.properties"/>
-    <property name="build.number.file" location="${basedir}/build.properties"/>
+    <property name="build.number.file" location="${basedir}/.build/build-number.properties"/>
     <property name="libs" location="${basedir}/lib"/>
     <property name="swinghome" location="${basedir}/../swingbench"/>
-    <property name="swinglib" location="${swinghome}/lib"/>
     <property name="swing.classes" location="${swinghome}/out/production/swingbench"/>
-    <property name="cpumonitor.classes" location="/Users/dgiles/java/CPUMonitor/classes"/>
     <property name="output.dir" location="classes"/>
     <property name="source.dir" location="src"/>
     <property name="jar.dir" location="${basedir}/jar"/>
     <property name="run.dir" location="${basedir}"/>
     <property name="run.args" value=""/>
     <property name="run.main.class" value="com.dom.waitmonitor.WaitMonitorMain"/>
-    <property name="oracle.dir" location="${swinglib}/official_oracle_12c/"/>
-    <property name="oraclepkilibs" location="${swinglib}/oraclepki"/>
-    <property name="jdev.dir" location="/Applications/JDeveloper.app/Contents/Resources/jdev/lib/"/>
     <property name="distribution" location="${basedir}/dbtimemonitor"/>
-    <property name="jdk.dir" location="/Li brary/Java/JavaVirtualMachines/jdk1.8.0_40.jdk/Contents/Home"/>
-    <!--jaxb definitions-->
+    <property name="javac.debug" value="on"/>
+    <property name="python.executable" value="python3"/>
+    <property name="jaxb.tools.dir" location="${basedir}/.build/jaxb-tools"/>
+    <property name="ivy.cache.dir" location="${basedir}/.build/ivy-cache"/>
+    <!-- Schema compiler dependencies are separate from runtime libraries. -->
     <property name="jaxb.waitmonitor.src.dir" location="${source.dir}/com/dom/waitmonitor/jaxb"/>
-    <property name="jaxb.waitmonitor.package.name" value="com.dom.waitmonitor.jaxb"/>
     <property name="waitmonitor.schema.file" location="${basedir}/resources/schema/WaitMonitor.xsd"/>
-    <!---->
-    <!-- Ivy support to pull need libraries from Mavern  -->
+    <!-- Explicit dependency retrieval; normal builds work offline. -->
     <property name="ivy.install.version" value="2.4.0"/>
     <property name="ivy.jar.dir" value="${basedir}/ivy"/>
     <property name="ivy.jar.file" value="${ivy.jar.dir}/ivy.jar"/>
 
-    <target name="download-ivy" unless="skip.download">
+    <condition property="ivy.skip.download">
+        <or><isset property="skip.download"/><available file="${ivy.jar.file}"/></or>
+    </condition>
+    <target name="download-ivy" unless="ivy.skip.download">
         <mkdir dir="${ivy.jar.dir}"/>
         <echo message="installing ivy..."/>
-        <get src="https://repo1.maven.org/maven2/org/apache/ivy/ivy/${ivy.install.version}/ivy-${ivy.install.version}.jar"
+        <get src="https://repo.maven.apache.org/maven2/org/apache/ivy/ivy/${ivy.install.version}/ivy-${ivy.install.version}.jar"
              dest="${ivy.jar.file}" usetimestamp="true"/>
     </target>
 
     <target name="install-ivy" depends="download-ivy" description="Install ivy">
         <path id="ivy.lib.path">
-            <fileset dir="${ivy.jar.dir}" includes="*.jar"/>
+            <pathelement location="${ivy.jar.file}"/>
         </path>
         <taskdef resource="org/apache/ivy/ant/antlib.xml" uri="antlib:org.apache.ivy.ant" classpathref="ivy.lib.path"/>
     </target>
 
     <target name="download-libs" depends="install-ivy" description="resolve dependencies">
-        <echo message="${libs}"/>
-        <echo message="Retrieving Java libs where needed..."/>
+        <ivy:settings file="${basedir}/build-support/ivysettings.xml"/>
         <mkdir dir="${libs}"/>
-        <ivy:retrieve pattern="${libs}/[artifact].[ext]"/>
+        <ivy:resolve file="${basedir}/ivy.xml"/>
+        <ivy:retrieve pattern="${libs}/[artifact].[ext]" type="jar,bundle"/>
     </target>
 
     <path id="classpath">
@@ -57,29 +56,45 @@
     </path>
 
     <target name="init">
-        <tstamp/>
         <mkdir dir="${output.dir}"/>
         <mkdir dir="${jar.dir}"/>
     </target>
 
-    <target name="purge waitmonitor jaxb source">
-        <delete includeemptydirs="true" quiet="false" verbose="true">
-            <fileset dir="${jaxb.waitmonitor.src.dir}" includes="**/*"/>
-        </delete>
+    <target name="download-jaxb" depends="install-ivy" description="Download the pinned JAXB 2.3.2 schema compiler">
+        <ivy:settings file="${basedir}/build-support/ivysettings.xml"/>
+        <ivy:resolve file="${basedir}/build-support/ivy-jaxb.xml"/>
+        <ivy:retrieve pattern="${jaxb.tools.dir}/[artifact].[ext]" type="jar,bundle"/>
     </target>
 
-    <target name="create waitmonitor jaxb" description="Compile WaitMonitor XML Schema"
-            depends="purge waitmonitor jaxb source">
-        <exec executable="${jdk.dir}/bin/xjc">
-            <arg value="-d"/>
-            <arg value="${source.dir}"/>
-            <arg value="-p"/>
-            <arg value="${jaxb.waitmonitor.package.name}"/>
-            <arg value="${waitmonitor.schema.file}"/>
+    <target name="generate-jaxb" description="Generate, compile and safely replace checked-in JAXB sources">
+        <exec executable="${python.executable}" failonerror="true">
+            <arg value="${basedir}/build-support/jaxb.py"/><arg value="generate"/>
+            <arg value="--schema"/><arg value="${waitmonitor.schema.file}"/>
+            <arg value="--sources"/><arg value="${jaxb.waitmonitor.src.dir}"/>
+            <arg value="--tools"/><arg value="${jaxb.tools.dir}"/>
+            <arg value="--java-home"/><arg value="${java.home}"/>
         </exec>
     </target>
 
-    <target name="all" description="Build the project" depends="createjar,compile"/>
+    <target name="verify-jaxb" description="Verify checked-in JAXB sources match the schema without changing them">
+        <exec executable="${python.executable}" failonerror="true">
+            <arg value="${basedir}/build-support/jaxb.py"/><arg value="verify"/>
+            <arg value="--schema"/><arg value="${waitmonitor.schema.file}"/>
+            <arg value="--sources"/><arg value="${jaxb.waitmonitor.src.dir}"/>
+            <arg value="--tools"/><arg value="${jaxb.tools.dir}"/>
+            <arg value="--java-home"/><arg value="${java.home}"/>
+        </exec>
+    </target>
+
+    <target name="create waitmonitor jaxb" depends="generate-jaxb" description="Compatibility alias for generate-jaxb"/>
+
+    <target name="increment-build-number" description="Explicitly increment the local release counter">
+        <dirname property="build.number.directory" file="${build.number.file}"/>
+        <mkdir dir="${build.number.directory}"/>
+        <buildnumber file="${build.number.file}"/>
+    </target>
+
+    <target name="all" description="Build the project" depends="createjar"/>
 
     <target name="clean" description="Clean the project">
         <delete includeemptydirs="true" quiet="true">
@@ -89,8 +104,7 @@
     </target>
 
     <target name="compile" depends="init" description="compile the source ">
-        <buildnumber file="${build.number.file}"/>
-        <javac srcdir="${source.dir}" destdir="${output.dir}" debug="on" includeantruntime="false">
+        <javac srcdir="${source.dir}" destdir="${output.dir}" debug="${javac.debug}" encoding="UTF-8" includeantruntime="false">
             <classpath refid="classpath"/>
         </javac>
     </target>
@@ -123,9 +137,6 @@
             </fileset>
             <fileset dir="${swing.classes}">
                 <include name="**/*.class"/>
-            </fileset>
-            <fileset dir="src">
-                <include name="**/*.properties"/>
             </fileset>
             <fileset dir="${basedir}/resources">
                 <include name="images/*.gif"/>

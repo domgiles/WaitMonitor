@@ -187,23 +187,58 @@ The build uses Apache Ant (`build.xml`), with an Ivy descriptor (`ivy.xml`) for 
 
 | Target | Behaviour |
 | --- | --- |
-| `compile` | Creates output directories, increments `build.number` in `build.properties`, and compiles sources |
+| `compile` | Creates output directories and compiles UTF-8 source; does not change a build counter |
 | `run` | Compiles and launches the application using classes, resources, SwingBench utilities and `lib/` |
 | `createjar` (default) | Cleans output, compiles, then packages `jar/waitmonitor.jar` with sibling dependency JARs |
-| `all` | Depends on `createjar` and `compile`; cleaning occurs through `createjar` |
+| `all` | Alias for `createjar`; cleaning occurs through `createjar` |
 | `download-libs` | Installs Ivy and retrieves dependencies into `lib/` |
-| `create waitmonitor jaxb` | Deletes generated JAXB sources, then invokes the configured JDK's `xjc` |
+| `download-jaxb` | Retrieves the pinned JAXB 2.3.2 compiler and dependencies into `.build/jaxb-tools/` |
+| `generate-jaxb` | Stages and compiles bindings before replacing the checked-in generated package |
+| `verify-jaxb` | Regenerates in isolation and detects drift without changing checked-in sources |
+| `create waitmonitor jaxb` | Compatibility alias for `generate-jaxb` |
+| `increment-build-number` | Explicitly increments the separate local release counter |
 | `deploy` | Builds and copies the application and dependencies to `dbtimemonitor/lib/`, plus launch scripts and an example configuration to `bin/` |
 
-Compilation outputs go to `classes/`. The classpath includes `lib/*.jar` and the sibling SwingBench project's `out/production/swingbench` directory. SwingBench supplies shared graph, Oracle connection and logging utilities, and its compiled classes are included in the application JAR. The CPUMonitor directory is declared as a property but is not used by the current compilation or packaging classpaths.
+Compilation outputs go to `classes/`. The classpath includes `lib/*.jar` and the sibling SwingBench project's `out/production/swingbench` directory. SwingBench supplies shared graph, Oracle connection and logging utilities, and its compiled classes are included in the application JAR. Unused CPUMonitor, Oracle 12c, OraclePKI and JDeveloper directory properties have been removed.
 
 Dependencies include Oracle JDBC and supporting Oracle libraries, JGoodies Forms, Commons CLI, Commons Codec and JAXB API/runtime. `ivy.xml` also declares additional shared libraries. Dependency retrieval is a separate target; compilation does not automatically run it.
 
-### Existing build issues
+### Reproducible dependencies and JAXB generation
 
-- The JAXB generation target uses a hardcoded JDK path containing `/Li brary/`. It must be corrected or overridden with a suitable `jdk.dir` before use. The target deletes generated sources before attempting generation.
-- The Oracle Ivy dependency specifies `latest.inegration`, which appears to be a misspelling of `latest.integration`; dependency retrieval needs verification before relying on it.
-- Several paths assume the author's directory layout. Building on another machine requires preparing the sibling SwingBench output and reviewing those paths.
+`ivy.xml` now uses fixed versions, including Oracle JDBC production 23.9.0.25.07,
+Commons CLI 1.10.0, Codec 1.19.0, Lang 3.19.0 and JAXB 2.3.2. Retrieval uses Maven
+Central over HTTPS and a project-local `.build/ivy-cache/`. Existing installed
+libraries are not changed by normal compilation or JAXB tooling downloads. The
+runtime descriptor has been resolved into an isolated directory and tested with
+the regression suite and package smoke check. Its coherent Oracle bundle differs
+from some older security JARs in the existing `lib/` directory; real Cloud wallet
+handshake testing remains necessary before replacing a deployed runtime.
+
+The XSD remains authoritative. Generated `javax.xml.bind` sources stay checked in,
+so normal builds need neither XJC nor network access. For schema changes:
+
+```sh
+./ant/bin/ant download-jaxb
+./ant/bin/ant generate-jaxb
+./ant/bin/ant verify-jaxb
+```
+
+These developer targets use Python 3 and the active full JDK, with no hardcoded
+JDK 8 installation. Generation and Java compilation must both succeed before the
+generated package is replaced. Verification compares source content (normalizing
+line endings), including the file set. Generated timestamps are suppressed. The
+old generation target name remains an alias; the destructive purge target is gone.
+
+`build.properties` now contains build settings only. `javac.debug` is wired into
+the compiler, while obsolete `oracle.home` and unused warning flags are removed.
+The writable counter defaults to ignored `.build/build-number.properties`; use
+`increment-build-number` explicitly and override `build.number.file` when needed.
+Compilation and `run` no longer increment or rewrite the counter/settings file.
+
+This is not yet a guarantee of byte-identical release archives: the JDK/compiler,
+archive timestamps and sibling SwingBench compiled output still influence builds.
+A fixed, versioned shared-utilities artifact remains preferable to packaging an
+arbitrary IDE output directory.
 
 ## Running the application
 
@@ -222,8 +257,7 @@ It includes `resources/`, the compiled SwingBench utilities and `lib/*.jar` on
 the runtime classpath, and does not build or use the packaged JAR. By default,
 the working directory is the project root, so it reads `databases.xml` there.
 Override it with `-Drun.dir=/path/to/directory` if needed. Relative configuration
-and recording paths are resolved against that working directory. As with the
-existing `compile` target, running increments the build counter.
+and recording paths are resolved against that working directory. Compilation and running do not change the build counter.
 
 ### Packaged release
 
@@ -295,4 +329,4 @@ legacy logging initializer.
 - Chart and table updates run on the Swing event-dispatch thread. Each chart worker waits for its update before scheduling another, preventing an accumulating UI queue. The table retains one completed sample while it is rendered.
 - Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.
-- `build.properties` records a build counter and generated timestamp, rather than a comprehensive release history.
+- Build settings are in `build.properties`; the optional local release counter is separate under `.build/`. Neither constitutes a comprehensive release history.

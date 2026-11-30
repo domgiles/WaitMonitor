@@ -1,11 +1,12 @@
 <project name="WaitMonitor regression tests" default="test" basedir="..">
+    <property name="libs" location="lib"/>
     <property name="test.output" location="test/output"/>
     <property name="swing.classes" location="../swingbench/out/production/swingbench"/>
     <property name="junit.jar" location="test/lib/junit-platform-console-standalone-1.14.3.jar"/>
     <path id="test.dependencies">
         <pathelement location="${swing.classes}"/>
         <pathelement location="${junit.jar}"/>
-        <fileset dir="lib" includes="*.jar"/>
+        <fileset dir="${libs}" includes="*.jar"/>
     </path>
     <target name="compile">
         <mkdir dir="${test.output}/main"/>

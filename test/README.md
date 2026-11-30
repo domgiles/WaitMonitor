@@ -49,6 +49,28 @@ launcher quoting from a directory containing spaces. It does not access Oracle,
 change local configuration, or rewrite release output. Windows launcher execution
 requires a Windows test environment and remains outstanding.
 
+## Schema generation checks
+
+First run `./ant/bin/ant download-jaxb`, then:
+
+```sh
+./ant/bin/ant verify-jaxb
+python3 test/jaxb-smoke.py --java-home /path/to/jdk
+```
+
+The smoke check verifies matching output, deliberately introduces drift in an
+isolated copy, and confirms failed generation preserves the original sources and
+cleans its staging directory. No JDK-bundled `xjc` is used. Normal unit tests do
+not require the tooling download.
+
+To validate a freshly resolved runtime without replacing installed libraries:
+
+```sh
+./ant/bin/ant download-libs -Dlibs=.build/resolved-libs
+./ant/bin/ant -f test/build.xml -Dlibs=.build/resolved-libs test
+python3 test/package-smoke.py --libs .build/resolved-libs
+```
+
 ## Coverage and boundaries
 
 - Event deltas, large counters, zero changes and ranking.
