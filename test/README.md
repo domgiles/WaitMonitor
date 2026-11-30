@@ -1,0 +1,109 @@
+# Regression tests
+
+Run from the project root:
+
+```sh
+./ant/bin/ant -f test/build.xml test
+```
+
+The suite uses JUnit Jupiter through the pinned JUnit Platform Console Standalone
+1.14.3 runner in `test/lib/`. It requires Java 8 or later for the test framework,
+plus a JDK capable of loading the installed application dependencies and compiled
+SwingBench classes. The initial verified run used the installed JDK 27; this is
+not a declaration of production support for that JDK.
+
+Application libraries must exist in `lib/`, and compiled SwingBench utilities
+must exist at `../swingbench/out/production/swingbench`. Override that location
+with `-Dswing.classes=/path/to/classes`. No dependencies are downloaded by the
+normal test target. The runner originated from Maven Central:
+
+https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-console-standalone/1.14.3/junit-platform-console-standalone-1.14.3.jar
+
+The build compiles current production sources rather than relying on the existing
+`classes/` directory. It writes only to `test/output/`, leaves release outputs
+and `build.properties` untouched, runs headlessly in a separate JVM with a
+60-second process deadline, fails if there are no tests, and emits XML reports
+under `test/output/reports/`. `./ant/bin/ant -f test/build.xml clean` removes
+only test output.
+
+Run `./ant/bin/ant -f test/build.xml lint` for deprecation and unchecked compiler
+warnings in the production sources. Like compilation, this is incremental; run
+the test `clean` target first when a full warning inventory is needed.
+
+Runner SHA-256: `909a20a8b173aca348fb7c1bb6dc8d9b234d3095c5b52b81699d742e14a7f61a`.
+
+The runner includes the JDK 26+ final-field-mutation fix. CLI rejection tests
+capture and assert their expected error/help output so successful runs do not
+print misleading application errors. Unexpected exceptions still fail the tests.
+
+## Coverage and boundaries
+
+- Event deltas, large counters, zero changes and ranking.
+- Preference updates, time units and listener notification.
+- CLI defaults, explicit connection arguments and rejected malformed arguments.
+- A fixed legacy encrypted-password compatibility fixture and idempotent conversion.
+- Schema-validated multi-database configuration, automatic password conversion,
+  reload without rewriting, invalid namespace and missing required fields.
+- Sequential polling with synthetic JDBC responses: rates, CPU percentages,
+  top-nine-plus-CPU selection, foreground/combined SQL, legacy Oracle selection,
+  wait-class aggregation and statement/result-set closure.
+- Query failure propagation and resource cleanup without launching a worker.
+
+Fixtures use dummy secrets and temporary directories. No database, wallet,
+network access or Swing window is used. The existing `WaitEventsTestHarness`
+is deliberately excluded: it is not an isolated unit test and starts a worker.
+Only this project's compiled test directory and the Jupiter engine are scanned,
+so sibling-project tests and legacy bundled JUnit classes are not discovered.
+
+The polling tests instantiate the existing no-argument AnalysisThread and set
+private configuration reflectively because the normal constructor starts a
+thread immediately. This is a temporary test adapter, not a recommended design;
+replace it with constructor-injected dependencies when that refactor is approved.
+The JDBC double rejects unexpected API calls instead of silently accepting them.
+
+This suite protects selected existing behaviour, not overall correctness or
+thread safety. It deliberately does not freeze known defects such as refresh
+changes corrupting deltas, zero-total percentages, retry loops, counter-reset
+spikes or process termination. The legacy Oracle and cipher cases document
+compatibility obligations; revise them deliberately when support is retired.
+Real Oracle integration, lifecycle/cancellation, network timeouts, recording
+failures and cross-thread publication still need additional tests.
+
+## Code quality and modernization backlog
+
+1. Separate connection/query access, sample calculation, scheduling and recording.
+   Inject connection factories and a monotonic clock. Keep constructors free of
+   thread startup and I/O; expose explicit start/stop/close operations.
+2. Replace the Thread subclass plus wrapper thread with managed tasks. Prevent
+   overlapping polls per database and bound executor/queue sizes. Use named
+   workers, retained Future handles and an explicit policy for unexpected task
+   exceptions so scheduled polling cannot stop silently.
+3. Respect interruption, close JDBC resources, and implement bounded shutdown
+   with shutdown/awaitTermination followed by cancellation where needed. Pair
+   interruption with JDBC timeouts: interruption alone cannot guarantee a blocked
+   driver call will return. Never use System.exit in a monitor worker.
+4. Publish immutable whole-sample snapshots atomically. Give each JDBC connection
+   one worker owner. Marshal existing display updates onto the Swing event thread
+   and coalesce queued updates; no visual changes are required.
+5. Validate settings in the model, apply them at sample boundaries and reset
+   baselines where required. Use raw counters, elapsed time and explicit units.
+6. Use typed collections and comparators, narrow exception contracts and
+   try-with-resources. Remove unused members and obsolete comments after behaviour
+   is protected. Separate cleanup from broad formatting changes.
+7. Pin Java, JDBC and dependency versions. Review compiler warnings, including
+   deprecated Commons CLI APIs, unchecked collections and the removable
+   SecurityManager call. Do not enable warnings-as-errors until the legacy
+   warnings have been triaged. Fix build/manifest paths separately from refactors.
+8. Evaluate records, Duration and newer concurrency APIs only after choosing the
+   minimum supported Java version. Virtual threads are optional; they do not fix
+   shared-state races, lifecycle ownership or driver timeout behaviour.
+
+Oracle's executor lifecycle contract:
+https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ExecutorService.html
+
+For each approved defect fix, add a focused failing test first. Planned examples:
+refresh-rate changes without artificial spikes, reconnect/reset baseline handling,
+zero activity yielding finite percentages, background CPU inclusion, failed
+queries leaving the last completed snapshot unchanged, independent database
+recovery, shutdown during retry, and failed recording writes. Use latches and
+bounded waits for concurrency tests rather than sleep-based timing assertions.

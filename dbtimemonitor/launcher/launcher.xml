@@ -1,0 +1,23 @@
+<project name="WaitMonitor Launcher" default="waitmonitor" basedir=".">
+
+    <property name="base.dir" value="${basedir}/.."/>
+
+    <property name="etc.dir" value="${base.dir}/etc"/>
+    <property name="lib.dir" value="${base.dir}/lib"/>
+    <property name="log.dir" value="${base.dir}/log"/>
+
+    <path id="base.class.path">
+        <pathelement path="${etc.dir}"/>
+        <fileset dir="${lib.dir}" includes="*.jar"/>
+    </path>
+
+    <target name="waitmonitor">
+        <mkdir dir="${log.dir}" />
+        <launch classname="com.dom.waitmonitor.WaitMonitorMain">
+            <classpath refid="base.class.path"/>
+            <syspropertyset>
+                <sysproperty key="log.dir" file="${log.dir}"/>
+            </syspropertyset>
+        </launch>
+    </target>
+</project>

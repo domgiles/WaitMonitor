@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns="http://www.dominicgiles.com/waitmonitor"
+            targetNamespace="http://www.dominicgiles.com/waitmonitor"
+            elementFormDefault="qualified">
+  <xsd:element name="WaitMonitor">
+    <xsd:annotation>
+      <xsd:documentation>
+        Wait Monitor XML Schema
+      </xsd:documentation>
+    </xsd:annotation>
+    <xsd:complexType>
+      <xsd:sequence>
+        <xsd:element ref="MonitoredDatabase" maxOccurs="unbounded"/>
+      </xsd:sequence>
+      <xsd:attribute name="Title" default="Wait Monitor" type="xsd:string"/>
+    </xsd:complexType>
+  </xsd:element>
+  <xsd:element name="MonitoredDatabase">
+    <xsd:complexType>
+      <xsd:all>
+        <xsd:element name="ConnectString" type="xsd:string"/>
+        <xsd:element name="DisplayName" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Username" type="xsd:string"/>
+        <xsd:element name="Password" type="xsd:string"/>
+        <xsd:element name="Position" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Comment" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="CredentialsLocation" type="xsd:string" minOccurs="0"/>
+      </xsd:all>
+    </xsd:complexType>
+  </xsd:element>
+</xsd:schema>

@@ -1,0 +1,41 @@
+<project name="WaitMonitor regression tests" default="test" basedir="..">
+    <property name="test.output" location="test/output"/>
+    <property name="swing.classes" location="../swingbench/out/production/swingbench"/>
+    <property name="junit.jar" location="test/lib/junit-platform-console-standalone-1.14.3.jar"/>
+    <path id="test.dependencies">
+        <pathelement location="${swing.classes}"/>
+        <pathelement location="${junit.jar}"/>
+        <fileset dir="lib" includes="*.jar"/>
+    </path>
+    <target name="compile">
+        <mkdir dir="${test.output}/main"/>
+        <mkdir dir="${test.output}/test"/>
+        <javac srcdir="src" destdir="${test.output}/main" includeantruntime="false" encoding="UTF-8" debug="true">
+            <classpath refid="test.dependencies"/>
+        </javac>
+        <javac srcdir="test/src" destdir="${test.output}/test" includeantruntime="false" encoding="UTF-8" debug="true">
+            <classpath><path refid="test.dependencies"/><pathelement location="${test.output}/main"/></classpath>
+        </javac>
+    </target>
+    <target name="test" depends="compile">
+        <java classname="org.junit.platform.console.ConsoleLauncher" fork="true" failonerror="true" timeout="60000">
+            <jvmarg value="-Djava.awt.headless=true"/>
+            <classpath>
+                <path refid="test.dependencies"/>
+                <pathelement location="${test.output}/main"/>
+                <pathelement location="${test.output}/test"/>
+                <pathelement location="resources"/>
+            </classpath>
+            <arg value="execute"/><arg value="--scan-class-path=${test.output}/test"/><arg value="--include-engine=junit-jupiter"/><arg value="--fail-if-no-tests"/>
+            <arg value="--reports-dir=${test.output}/reports"/>
+        </java>
+    </target>
+    <target name="lint" description="Compile production sources with deprecation and unchecked warnings">
+        <mkdir dir="${test.output}/lint"/>
+        <javac srcdir="src" destdir="${test.output}/lint" includeantruntime="false" encoding="UTF-8">
+            <classpath refid="test.dependencies"/>
+            <compilerarg value="-Xlint:deprecation,unchecked"/>
+        </javac>
+    </target>
+    <target name="clean"><delete dir="${test.output}"/></target>
+</project>

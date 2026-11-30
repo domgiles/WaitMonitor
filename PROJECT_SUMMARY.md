@@ -1,0 +1,145 @@
+# WaitMonitor — Database Time Monitor
+
+## Project overview
+
+WaitMonitor is a Java Swing application for monitoring Oracle Database wait events and CPU time across multiple databases. Each database has a chart and a table of its largest sampled events. It helps users see where database time is being spent during a monitoring session.
+
+This summary describes the checked-in source and build configuration. It does not establish that a particular Java or Oracle Database version has been tested successfully.
+
+## Monitoring and display
+
+- Each configured database has its own `AnalysisThread` for connection management and polling, plus a `WaitChart` panel and update thread.
+- Queries read non-idle events from `V$SYSTEM_EVENT`, CPU and database time from `V$SYS_TIME_MODEL`, and CPU information from `V$OSSTAT` or `V$PARAMETER`, depending on platform.
+- Successive cumulative samples are used to calculate interval changes, normalized by the configured refresh interval.
+- The event table contains up to nine wait events plus a synthetic CPU Time entry. Its percentages use the sum of those displayed entries, rather than all database time.
+- The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. The custom chart is `com.dom.util.graphs.Chart`, supplied through the SwingBench dependency.
+- Charts are configured for 120 ticks. This is a rolling display, not a persistent historical database.
+- Oracle version branches use foreground-specific counters on version 11 and later when Foreground Only is selected. The version 10-and-earlier branch uses combined counters regardless of that preference. These branches do not constitute a tested compatibility guarantee.
+
+## Controls and preferences
+
+The main window provides Record, Key, and Preferences controls. Key opens a colour legend for the wait classes.
+
+Preferences allow a refresh interval of 1–10 seconds, automatic Y-axis rescaling, and selection of foreground-only or combined foreground/background events. The main window starts with a two-second interval, automatic rescaling enabled, and foreground-only monitoring. Preferences notify listeners when changed and are held in memory; they are not saved between runs.
+
+Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. The output has custom headers, including a tab-separated connection-string row; it should not be assumed to be a normalized rectangular CSV, particularly when recording multiple databases.
+
+## Source structure
+
+All application classes are under `src/com/dom/waitmonitor/`.
+
+| Component | Responsibility |
+| --- | --- |
+| `WaitMonitorMain` | Entry point, command-line parsing, startup and splash screen |
+| `WaitMonitorFrame` | Main window, database panels, preferences and recording |
+| `WaitMonitorFactory` | Schema-validated XML loading, saving and password conversion |
+| `WaitChart` | Chart panel, event table and chart updates |
+| `Preference`, `PreferenceListener`, `PreferencesFrame` | In-memory settings, change notifications and settings dialog |
+| `WaitEventKeyFrame` | Wait-class colour legend window |
+| `MyWaitColumnRenderer`, `WaitTimeRenderer` | Table header and percentage-bar rendering |
+| `VerticalLabel`, `VerticalLabelUI` | Rotated labels |
+| `SplashWindow`, `ErrorPanel`, `ConnectionListener` | Startup display, error display and connection notifications |
+| `dbmonitor/AnalysisThread` | Connections, polling, deltas and event aggregation |
+| `dbmonitor/WaitEvent`, `dbmonitor/WaitEventComparator` | Event data and ranking |
+| `dbmonitor/WaitEventsTestHarness` | Standalone monitoring test harness |
+| `jaxb/` | Generated XML-binding classes, including `WaitMonitor`, `MonitoredDatabase` and `ObjectFactory` |
+
+## Configuration
+
+### Command-line options
+
+```text
+-c <filename>          XML configuration file (default: databases.xml)
+-u <username>          Database username with access to the queried V$ views
+-p <password>          Database password
+-cs <connect string>   Oracle Net connection string, e.g. //server/service
+-d <display name>      Label for the monitored database
+-cf <credentials file> Oracle Cloud credentials location
+-debug                Enable the shared logging configuration
+-h, --help            Display help
+```
+
+Supplying any of `-u`, `-p`, `-cs` or `-cf` selects a single database built from command-line arguments instead of loading the XML file. Supply the username, password and connect string together for a direct connection. `-d` alone does not select this mode.
+
+### XML configuration
+
+The schema is `resources/schema/WaitMonitor.xsd`. The root uses the namespace `http://www.dominicgiles.com/waitmonitor`; `Title` is an attribute. At least one `MonitoredDatabase` is required by the schema.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<WaitMonitor xmlns="http://www.dominicgiles.com/waitmonitor"
+             Title="Database Time Monitor">
+    <MonitoredDatabase>
+        <Username>monitor_user</Username>
+        <Password>replace_with_database_password</Password>
+        <ConnectString>//server/servicename</ConnectString>
+        <DisplayName>Production DB</DisplayName>
+    </MonitoredDatabase>
+</WaitMonitor>
+```
+
+Replace the example credentials before connecting. Each database requires `Username`, `Password` and `ConnectString`. Optional elements are `DisplayName`, `Position`, `Comment` and `CredentialsLocation`. The schema accepts these optional fields; that alone does not imply each affects the UI.
+
+On loading a valid file, plaintext passwords are converted to `enc(...)` values and the configuration file is rewritten. The file must therefore be writable when conversion is needed. An `enc(...)` value must contain actual application-generated ciphertext, not an arbitrary placeholder.
+
+### Credential handling
+
+Password conversion uses `PBEWithMD5AndDES`, an embedded passphrase, a fixed eight-byte salt and 20 iterations, followed by Base64 encoding. This is reversible credential obfuscation with the decryption material shipped in the application. It should not be described as strong protection for stored credentials.
+
+Oracle Cloud credentials are passed to shared Oracle connection utilities through `CredentialsLocation` or `-cf`. Command-line passwords are visible in process arguments, and debug startup logging includes parsed argument values, including the password.
+
+## Build and dependencies
+
+The build uses Apache Ant (`build.xml`), with an Ivy descriptor (`ivy.xml`) for dependency retrieval.
+
+| Target | Behaviour |
+| --- | --- |
+| `compile` | Creates output directories, increments `build.number` in `build.properties`, and compiles sources |
+| `createjar` (default) | Cleans output, compiles, then packages `jar/waitmonitor.jar` |
+| `all` | Depends on `createjar` and `compile`; cleaning occurs through `createjar` |
+| `download-libs` | Installs Ivy and retrieves dependencies into `lib/` |
+| `create waitmonitor jaxb` | Deletes generated JAXB sources, then invokes the configured JDK's `xjc` |
+| `deploy` | Builds and copies the application and selected Oracle JARs to `dbtimemonitor/lib/` |
+
+Compilation outputs go to `classes/`. The classpath includes `lib/*.jar` and the sibling SwingBench project's `out/production/swingbench` directory. SwingBench supplies shared graph, Oracle connection and logging utilities, and its compiled classes are included in the application JAR. The CPUMonitor directory is declared as a property but is not used by the current compilation or packaging classpaths.
+
+Dependencies include Oracle JDBC and supporting Oracle libraries, JGoodies Forms, Commons CLI, Commons Codec and JAXB API/runtime. `ivy.xml` also declares additional shared libraries. Dependency retrieval is a separate target; compilation does not automatically run it.
+
+### Existing build issues
+
+- The JAR manifest currently names `com.dom.cpumonitor.WaitMonitorMain`, whereas the source entry point is `com.dom.waitmonitor.WaitMonitorMain`.
+- Oracle JARs, including `ojdbc8.jar`, are excluded from the application JAR. The generated manifest supplies no dependency `Class-Path`, so a standalone `java -jar waitmonitor.jar` command is not a complete launch configuration.
+- The JAXB generation target uses a hardcoded JDK path containing `/Li brary/`. It must be corrected or overridden with a suitable `jdk.dir` before use. The target deletes generated sources before attempting generation.
+- The Oracle Ivy dependency specifies `latest.inegration`, which appears to be a misspelling of `latest.integration`; dependency retrieval needs verification before relying on it.
+- Several paths assume the author's directory layout. Building on another machine requires preparing the sibling SwingBench output and reviewing those paths.
+
+## Running the application
+
+With a successfully built application JAR and the dependencies in `lib/`, use an explicit classpath to select the source entry point and include the external Oracle libraries. From the project root on macOS or Linux:
+
+```bash
+# XML configuration
+java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -c databases.xml
+
+# Direct connection
+java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -u monitor_user -p example_password -cs //localhost/orcl -d 'My Database'
+
+# Oracle Cloud credentials
+java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -u admin -p example_password -cs connection_alias -cf /path/to/credentials
+
+# Debug logging (includes parsed connection arguments)
+java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -c databases.xml -debug
+```
+
+On Windows, use `;` as the classpath separator and double quotes around the classpath. In an IDE, run `com.dom.waitmonitor.WaitMonitorMain` with the same dependencies and arguments, and include `resources/` on the runtime classpath for images and the schema.
+
+The distribution also contains `dbtimemonitor/bin/dbtimemonitor` and `dbtimemonitor.bat`, which invoke a separate Commons Launcher configuration. Its `launcher.xml` selects the correct entry point and includes `dbtimemonitor/lib/*.jar`. The examples above bypass that launcher. Neither the examples nor the distribution launcher have been runtime-tested as part of this document review.
+
+## Operational limits
+
+- A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
+- Connection validation and retry logic exist, but an exception escaping the polling loop logs an error and exits the application. Automatic recovery is therefore not guaranteed for every failure.
+- Background threads perform polling and some UI updates; the implementation does not consistently confine Swing updates to the event-dispatch thread.
+- Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
+- The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.
+- `build.properties` records a build counter and generated timestamp, rather than a comprehensive release history.
