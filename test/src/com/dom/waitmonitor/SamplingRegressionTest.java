@@ -114,6 +114,7 @@ class SamplingRegressionTest {
         PreparedStatement statement(Object[][] rows) {
             return proxy(PreparedStatement.class,(p,m,args) -> {
                 switch(m.getName()) {
+                    case "setQueryTimeout": assertEquals(10, args[0]); return null;
                     case "executeQuery": if(failure!=null) throw failure; return result(rows);
                     case "close": closedStatements++; return null;
                     default: throw new AssertionError("Unexpected statement call: "+m.getName());

@@ -45,8 +45,20 @@ requests the same cleanup; forced process termination cannot run that hook.
 Workers respect interruption during polling delays and retries, and close their
 connections on exit. A connection returned after cancellation is closed before
 use. Workers are daemon threads so a driver ignoring cancellation cannot hold the
-process open indefinitely. JDBC timeouts remain necessary to bound such calls;
-interruption alone cannot guarantee cancellation.
+process open indefinitely. Monitor connections now set a 10-second socket-connect timeout, 15-second
+login/session-negotiation timeouts and a 20-second socket-read timeout. Application
+polling statements request a 10-second query timeout. These are driver-level
+limits, not a guaranteed total wall-clock deadline across DNS, multiple addresses,
+wallet processing and cancellation; connection-descriptor settings may override
+driver properties. Interruption alone cannot guarantee cancellation.
+
+Recoverable JDBC errors, transient errors and SQLState class 08 failures trigger
+reconnection with exponential backoff and jitter, capped at 30 seconds. Successful
+polling resets backoff. Known authentication, privilege, SQL syntax and malformed
+connection-name failures stop that monitor rather than retrying endlessly.
+Unknown failures also stop it. Baselines are cleared on reconnection so counters
+from different sessions are not subtracted. The last published values remain
+available while the monitor is unavailable.
 
 Recording writes, stopping and closing share one session owner. Shutdown flushes
 and closes the recording when its worker exits. Detected write failures stop that
@@ -68,6 +80,7 @@ All application classes are under `src/com/dom/waitmonitor/`.
 | `VerticalLabel`, `VerticalLabelUI` | Rotated labels |
 | `SplashWindow`, `ErrorPanel`, `ConnectionListener` | Startup display, error display and connection notifications |
 | `dbmonitor/AnalysisThread` | Runnable task for connections, polling, deltas and event aggregation |
+| `dbmonitor/MonitorConnections`, `dbmonitor/RetryPolicy` | Connection-local deadlines and controlled recovery |
 | `concurrent/WorkerGroup` | Explicit task startup, cancellation and bounded shutdown |
 | `RecordingSession` | Serialized recording writes and writer ownership |
 | `RecordingCsv` | One CSV header and escaped, named, timestamped sample rows |
@@ -190,7 +203,7 @@ The distribution also contains `dbtimemonitor/bin/dbtimemonitor` and `dbtimemoni
 ## Operational limits
 
 - A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
-- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Automatic recovery after polling failures is still pending; normal shutdown now cancels the worker group and waits up to five seconds.
+- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Recoverable polling failures now reconnect; non-retryable failures stop only that monitor. Normal shutdown cancels the worker group and waits up to five seconds.
 - Background threads perform polling and some UI updates; the implementation does not consistently confine Swing updates to the event-dispatch thread.
 - Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.

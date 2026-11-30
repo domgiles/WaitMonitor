@@ -77,6 +77,9 @@ tests cover flush/close, restart after stopping, failed writes and concurrent
 close. CSV tests cover one header, named and timestamped rows for multiple
 monitors and intervals, fourteen columns, escaping, and no trailing comma.
 Expected worker failure diagnostics are captured rather than printed.
+Connection recovery tests cover error classification, capped backoff, local
+timeout properties, administrative-user syntax, retries ending on authentication
+failure and interruption during backoff.
 Real Oracle integration, graphical window-disposal integration, real driver
 timeouts, and cross-thread sample publication still need additional tests.
 

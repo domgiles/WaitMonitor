@@ -21,7 +21,6 @@ public class AnalysisThread implements Runnable {
 
     private volatile boolean connected = false;
     private volatile boolean inError = false;
-    private boolean retry = true;
     private int cpuCount = 0;
     private long previousBackGroundTime = 0;
     private long previousCPUTime = 0;
@@ -36,7 +35,6 @@ public class AnalysisThread implements Runnable {
     private Preference.EventTypes currentMonitorType = Preference.EventTypes.ForegroundOnly;
     private static final int TRASHCOUNT = 3;
     private static final Logger logger = Logger.getLogger(AnalysisThread.class.getName());
-    private static final long RETRY_CONNECT_SLEEP = 5000;
     private String connectString = null;
     private String password = null;
     private String username = null;
@@ -63,55 +61,50 @@ public class AnalysisThread implements Runnable {
         }
     }
 
-    public Connection getAndValidateConnection(Connection conn) throws Exception {
-        Connection connection = conn;
-        if (connection == null || connection.isClosed() || (!connection.isValid(1))) {
-            if (connection != null) {
-                connection.close();
-            }
-            connected = false;
-            connection = null;
-            do {
-                if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
-                try {
-                    if (this.credentials != null) {
-                        OracleUtilities.setupSecureOracleCloudProperties("SBUtilSecurePassw0rd!", this.credentials);
-                    }
-                    connection = connect(username, password, connectString);
-                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
-                    errorMessage = null;
-                    inError = false;
-                    ((OracleConnection) connection).setDefaultRowPrefetch(250);
-                    databaseVersion = OracleUtilities.getOracleVersion(connection);
-                    connected = true;
-                    retry = false;
-                    logger.fine("Connection Attempt Succeeded");
-                } catch (InterruptedException e) {
-                    if (connection != null) {
-                        try { connection.close(); }
-                        catch (SQLException closeFailure) { e.addSuppressed(closeFailure); }
-                    }
-                    throw e;
-                } catch (Exception e) {
-                    logger.log(Level.FINE, "Connection failed : ", e);
-                    inError = true;
-                    errorMessage = e.getMessage();
-                    connected = false;
-                    retry = true;
-                    try {
-                        if (connection != null)
-                            connection.close();
-                    } catch (Exception se) {
-                    }
-
-                    Thread.sleep(RETRY_CONNECT_SLEEP);
-                }
-            } while (retry); // might have to restrict this... Is there any point in keeping trying forever?
-            //            }
+    public Connection getAndValidateConnection(Connection connection) throws Exception {
+        if (connection != null && !connection.isClosed() && connection.isValid(1)) return connection;
+        closeConnection(connection);
+        connected = false;
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
+        Connection opened = null;
+        try {
+            if (credentials != null) OracleUtilities.setupSecureOracleCloudProperties("SBUtilSecurePassw0rd!", credentials);
+            opened = connect(username, password, connectString);
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
+            ((OracleConnection) opened).setDefaultRowPrefetch(250);
+            databaseVersion = OracleUtilities.getOracleVersion(opened);
+            resetBaselines();
+            errorMessage = null;
+            inError = false;
+            connected = true;
+            return opened;
+        } catch (Exception e) {
+            closeConnection(opened);
+            throw e;
         }
-        return connection;
     }
 
+    private void closeConnection(Connection connection) {
+        if (connection == null) return;
+        try { connection.close(); }
+        catch (SQLException e) { logger.log(Level.FINE, "Unable to close monitoring connection", e); }
+    }
+
+    private void resetBaselines() {
+        events.clear();
+        eventClasses.clear();
+        previousBackGroundTime = previousCPUTime = previousDBTime = previousDBTime2 = 0;
+        trashPointer = 0;
+    }
+
+    protected void waitBeforeRetry(int failures) throws InterruptedException {
+        Thread.sleep(RetryPolicy.delayMillis(failures));
+    }
+
+    private ResultSet executeQuery(PreparedStatement statement) throws SQLException {
+        statement.setQueryTimeout(10);
+        return statement.executeQuery();
+    }
 
     public AnalysisThread() {
 
@@ -120,38 +113,43 @@ public class AnalysisThread implements Runnable {
     public void run() {
         Connection connection = null;
         int counter = 0;
+        int failures = 0;
         try {
             while (!Thread.currentThread().isInterrupted()) {
-                connection = getAndValidateConnection(connection);
-                if (Thread.currentThread().isInterrupted()) break;
-                if (counter % 10 == 0) {
-                    findCPUCount(connection);
+                try {
+                    connection = getAndValidateConnection(connection);
+                    if (Thread.currentThread().isInterrupted()) break;
+                    if (counter % 10 == 0) findCPUCount(connection);
+                    pollWaitEventClasses(connection);
+                    pollWaitEvents(connection);
+                    failures = 0;
+                    Thread.sleep(preference.getRefreshRate());
+                    counter++;
+                } catch (InterruptedException e) {
+                    throw e;
+                } catch (Exception e) {
+                    if (Thread.currentThread().isInterrupted()) break;
+                    connected = false;
+                    errorMessage = e.getMessage();
+                    inError = true;
+                    closeConnection(connection);
+                    connection = null;
+                    if (!RetryPolicy.isRetryable(e)) {
+                        logger.log(Level.SEVERE, "Monitoring stopped after a non-retryable failure", e);
+                        break;
+                    }
+                    if (failures == 0) logger.log(Level.WARNING, "Database unavailable; monitoring will retry", e);
+                    failures++;
+                    resetBaselines();
+                    counter = 0;
+                    waitBeforeRetry(failures);
                 }
-                pollWaitEventClasses(connection);
-                pollWaitEvents(connection);
-                Thread.sleep(preference.getRefreshRate());
-                counter++;
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logger.fine("Monitoring interrupted");
-        } catch (Exception e) {
-            if (Thread.currentThread().isInterrupted()) {
-                logger.fine("Monitoring stopped during a database operation");
-            } else {
-                errorMessage = e.getMessage();
-                inError = true;
-                logger.log(Level.SEVERE, "Monitoring stopped after a background failure", e);
-            }
         } finally {
             connected = false;
-            if (connection != null) {
-                try {
-                    connection.close();
-                } catch (SQLException e) {
-                    logger.log(Level.FINE, "Unable to close monitoring connection", e);
-                }
-            }
+            closeConnection(connection);
         }
     }
 
@@ -170,7 +168,7 @@ public class AnalysisThread implements Runnable {
         }
         logger.fine(String.format("Connecting to platform %s", op));
         try (PreparedStatement cps = connection.prepareStatement(sqlString)) {
-            try (ResultSet rs = cps.executeQuery()) {
+            try (ResultSet rs = executeQuery(cps)) {
                 if (rs.next()) {
                     cpuCount = rs.getInt(1);
                 } else {
@@ -235,7 +233,7 @@ public class AnalysisThread implements Runnable {
             Map<String, WaitEvent> currentEvents = new HashMap<>(250);
             long deltaDBTime = 0;
 
-            try (ResultSet rs = psEvents.executeQuery()) {
+            try (ResultSet rs = executeQuery(psEvents)) {
                 while (rs.next()) {
                     WaitEvent lastWaitEvent;
                     lastWaitEvent = new WaitEvent(rs.getString(1), rs.getLong(2) / (preference.getRefreshRate() / 1000), rs.getLong(3) / (preference.getRefreshRate() / 1000), rs.getString(4));
@@ -246,7 +244,7 @@ public class AnalysisThread implements Runnable {
                     }
                 }
             }
-            try (ResultSet rs = psSystemTime2.executeQuery()) {
+            try (ResultSet rs = executeQuery(psSystemTime2)) {
                 if (rs.next()) {
                     deltaDBTime = rs.getLong(1) - previousDBTime2;
                     previousDBTime2 = rs.getLong(1);
@@ -303,7 +301,7 @@ public class AnalysisThread implements Runnable {
     }
 
     public Connection connect(String username, String password, String connectString) throws Exception {
-        return OracleUtilities.getConnection(username, password, connectString);
+        return MonitorConnections.connect(username, password, connectString);
     }
 
 
@@ -332,7 +330,7 @@ public class AnalysisThread implements Runnable {
              PreparedStatement psSystemTime = connection.prepareStatement("select value/10000, stat_name from V$sys_time_model where stat_name in ('DB CPU', 'DB time', 'background cpu time')")) {
 
             Map<String, WaitEvent> currentEventClasses = new HashMap<String, WaitEvent>(12);
-            try (ResultSet rs = psEventClasses.executeQuery()) {
+            try (ResultSet rs = executeQuery(psEventClasses)) {
                 while (rs.next()) {
                     WaitEvent lastWaitEvent = null;
                     lastWaitEvent = new WaitEvent(rs.getString(1), rs.getLong(2) / (preference.getRefreshRate() / 1000), (rs.getLong(3) / (preference.getRefreshRate() / 1000)));
@@ -346,7 +344,7 @@ public class AnalysisThread implements Runnable {
             long deltaDBTime = 0;
             long deltaCPUTime = 0;
             long deltaBGTime = 0;
-            try (ResultSet rs = psSystemTime.executeQuery()) {
+            try (ResultSet rs = executeQuery(psSystemTime)) {
                 while (rs.next()) {
                     if (rs.getString(2).equals("DB time")) {
                         deltaDBTime = rs.getLong(1) - previousDBTime;
