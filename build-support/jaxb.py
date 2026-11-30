@@ -15,8 +15,6 @@ parser.add_argument("--java-home", required=True, type=Path)
 args = parser.parse_args()
 if not (args.tools / "jaxb-xjc.jar").is_file():
     parser.error("XJC tools are missing. Run ./ant/bin/ant download-jaxb first.")
-if args.java_home.name == "jre" and not (args.java_home / "bin/javac").is_file():
-    args.java_home = args.java_home.parent
 java = args.java_home / "bin" / ("java.exe" if os.name == "nt" else "java")
 javac = args.java_home / "bin" / ("javac.exe" if os.name == "nt" else "javac")
 if not java.is_file() or not javac.is_file():

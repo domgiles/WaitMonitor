@@ -223,8 +223,8 @@ so normal builds need neither XJC nor network access. For schema changes:
 ./ant/bin/ant verify-jaxb
 ```
 
-These developer targets use Python 3 and the active full JDK, with no hardcoded
-JDK 8 installation. Generation and Java compilation must both succeed before the
+These developer targets use Python 3 and the active modern full JDK.
+Java 8 and its nested JRE layout are not supported. Generation and Java compilation must both succeed before the
 generated package is replaced. Verification compares source content (normalizing
 line endings), including the file set. Generated timestamps are suppressed. The
 old generation target name remains an alias; the destructive purge target is gone.
