@@ -117,6 +117,7 @@ The build uses Apache Ant (`build.xml`), with an Ivy descriptor (`ivy.xml`) for 
 | Target | Behaviour |
 | --- | --- |
 | `compile` | Creates output directories, increments `build.number` in `build.properties`, and compiles sources |
+| `run` | Compiles and launches the application using classes, resources, SwingBench utilities and `lib/` |
 | `createjar` (default) | Cleans output, compiles, then packages `jar/waitmonitor.jar` |
 | `all` | Depends on `createjar` and `compile`; cleaning occurs through `createjar` |
 | `download-libs` | Installs Ivy and retrieves dependencies into `lib/` |
@@ -136,6 +137,26 @@ Dependencies include Oracle JDBC and supporting Oracle libraries, JGoodies Forms
 - Several paths assume the author's directory layout. Building on another machine requires preparing the sibling SwingBench output and reviewing those paths.
 
 ## Running the application
+
+### With Ant
+
+From the project root:
+
+```bash
+./ant/bin/ant run
+./ant/bin/ant run -Drun.args='-c /path/to/databases.xml'
+./ant/bin/ant run -Drun.args='-u monitor_user -p example_password -cs //localhost/orcl -d "My Database"'
+```
+
+`run` compiles current source, then starts the application in a separate JVM.
+It includes `resources/`, the compiled SwingBench utilities and `lib/*.jar` on
+the runtime classpath, and does not build or use the packaged JAR. By default,
+the working directory is the project root, so it reads `databases.xml` there.
+Override it with `-Drun.dir=/path/to/directory` if needed. Relative configuration
+and recording paths are resolved against that working directory. As with the
+existing `compile` target, running increments the build counter.
+
+### With Java
 
 With a successfully built application JAR and the dependencies in `lib/`, use an explicit classpath to select the source entry point and include the external Oracle libraries. From the project root on macOS or Linux:
 

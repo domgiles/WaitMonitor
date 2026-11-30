@@ -10,6 +10,8 @@
     <property name="source.dir" location="src"/>
     <property name="jar.dir" location="${basedir}/jar"/>
     <property name="run.dir" location="${basedir}"/>
+    <property name="run.args" value=""/>
+    <property name="run.main.class" value="com.dom.waitmonitor.WaitMonitorMain"/>
     <property name="oracle.dir" location="${swinglib}/official_oracle_12c/"/>
     <property name="oraclepkilibs" location="${swinglib}/oraclepki"/>
     <property name="jdev.dir" location="/Applications/JDeveloper.app/Contents/Resources/jdev/lib/"/>
@@ -90,6 +92,17 @@
         <javac srcdir="${source.dir}" destdir="${output.dir}" debug="on">
             <classpath refid="classpath"/>
         </javac>
+    </target>
+
+    <target name="run" depends="compile" description="Compile and run WaitMonitor (optional -Drun.args='...')">
+        <java classname="${run.main.class}" fork="true" failonerror="true" dir="${run.dir}">
+            <classpath>
+                <pathelement location="${output.dir}"/>
+                <pathelement location="${basedir}/resources"/>
+                <path refid="classpath"/>
+            </classpath>
+            <arg line="${run.args}"/>
+        </java>
     </target>
 
     <target name="createjar" depends="clean,compile" description="generate the distribution">
