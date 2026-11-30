@@ -42,7 +42,7 @@ public class WaitEventsTestHarness {
             }
             new WaitEventsTestHarness(args[0], args[1], args[2]);
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "Unexpected Exception", e);
+            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unexpected Exception",e);
         }
     }
 

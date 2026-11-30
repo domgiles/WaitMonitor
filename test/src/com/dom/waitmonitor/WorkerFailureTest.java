@@ -45,9 +45,9 @@ class WorkerFailureTest {
         monitor.run();
         assertFalse(monitor.isConnected());
         assertTrue(monitor.isInError());
-        assertEquals("synthetic monitoring failure", monitor.getErrorMessage());
+        assertTrue(monitor.getErrorMessage().contains("database availability"));
         assertTrue(diagnostics.stream().anyMatch(record -> record.getLevel() == Level.SEVERE
-                && record.getThrown() instanceof SQLException));
+                && record.getThrown() == null));
     }
 
     @Test void interruptionStopsConnectionRetryWithoutReportingFailure() throws Exception {

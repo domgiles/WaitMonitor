@@ -108,7 +108,7 @@ All application classes are under `src/com/dom/waitmonitor/`.
 -cs <connect string>   Oracle Net connection string, e.g. //server/service
 -d <display name>      Label for the monitored database
 -cf <credentials file> Oracle Cloud credentials location
--debug                Enable the shared logging configuration
+-debug                Include diagnostic error details and exception stack traces
 -h, --help            Display help
 ```
 
@@ -267,6 +267,26 @@ java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -c data
 ```
 
 On Windows, use `;` as the classpath separator and double quotes around the classpath. In an IDE, run `com.dom.waitmonitor.WaitMonitorMain` with the same dependencies and arguments, and include `resources/` on the runtime classpath for images and the schema.
+
+## Error reporting
+
+Normal startup and background failure messages describe the problem and suggest
+what to check without printing exception stacks or raw driver diagnostics.
+Missing configuration files include the requested path, explain working-directory
+resolution and suggest `-c <filename>`. XML and configuration validation runs before
+the splash window opens. Authentication, missing privileges, connection failures
+and file access failures have specific messages. Startup failures retain a nonzero
+exit code; background failures retain their existing recovery policy.
+
+Use `-debug` to attach full exception details to application error reports:
+
+```bash
+java -jar jar/waitmonitor.jar -c databases.xml -debug
+```
+
+This diagnostic policy is shared by the startup path, monitor workers, recording
+and UI error reports. It does not reconfigure global logging through SwingBench's
+legacy logging initializer.
 
 ## Operational limits
 

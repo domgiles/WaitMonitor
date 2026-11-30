@@ -153,11 +153,11 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
                 workers.add("waitmonitor-poll-" + serversConnected, at);
                 workers.add("waitmonitor-chart-" + serversConnected, wc);
             } catch (Exception e) {
-                ErrorPanel errorPanel = new ErrorPanel((md.getDisplayName() == null) ? md.getConnectString() : md.getDisplayName(), "Unable to conect to server : " + e.getMessage());
+                ErrorPanel errorPanel = new ErrorPanel((md.getDisplayName() == null) ? md.getConnectString() : md.getDisplayName(), "Unable to connect to server: " + ErrorReporter.describe(e));
                 errorPanel.setOpaque(true);
                 errorPanel.setBackground(Color.BLACK);
                 chartList.add(errorPanel);
-                logger.log(Level.SEVERE, "Failed to connect to database : " + md.getConnectString(), e);
+                com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unable to initialize database monitor",e);
             }
             int percentageComplete = (int) (((double) ++serversConnected / (double) numberOfServers) * 100D);
             fireConnectionEvent(percentageComplete);
@@ -193,7 +193,7 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
                         }
                     });
                 } catch (IOException e) {
-                    logger.log(Level.SEVERE, "Recording stopped after a write failure", e);
+                    com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Recording stopped after a write failure",e);
                 }
                 Thread.sleep(preferences.getRefreshRate());
             }
@@ -249,7 +249,7 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
             }
         } catch (IOException | IllegalStateException ex) {
             recordButton.setSelected(false);
-            logger.log(Level.SEVERE, "Unable to write to results file", ex);
+            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unable to write to results file",ex);
         }
     }
 

@@ -25,7 +25,7 @@ final class ConfigurationXml {
     }
 
     static WaitMonitor read(Path file) throws Exception {
-        if (!Files.isRegularFile(file) || !Files.isReadable(file)) throw new java.io.IOException("Configuration file is missing or unreadable: " + file);
+        if (!Files.isRegularFile(file) || !Files.isReadable(file)) throw new ConfigurationException("Cannot read configuration file: " + file + "\nConfiguration paths are relative to the current working directory.\nUse -c <filename> to specify a configuration file.");
         // Avoid the legacy Oracle XML provider selected by service discovery in lib/.
         SAXParserFactory factory=SAXParserFactory.newInstance(
                 "com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl",null);

@@ -111,6 +111,11 @@ lookup validation and a child-JVM XML load/save round trip with a dummy secret.
 Real Oracle Cloud certificate/handshake and driver-version compatibility testing
 remains outstanding.
 
+Error-reporting tests check actionable messages, omission of raw diagnostics and
+throwables in normal logging, retention of the cause in debug mode, and actual
+headless startup with a missing configuration file both with and without `-debug`.
+They verify nonzero exit status and absence of splash/HeadlessException errors.
+
 ## Code quality and modernization backlog
 
 1. Lifecycle ownership and recording-writer ownership are implemented. Continue

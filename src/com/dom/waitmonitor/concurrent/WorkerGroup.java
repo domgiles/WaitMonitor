@@ -29,7 +29,7 @@ public final class WorkerGroup implements AutoCloseable {
             try {
                 task.run();
             } catch (RuntimeException e) {
-                logger.log(Level.SEVERE, "Background task stopped: " + name, e);
+                com.dom.waitmonitor.ErrorReporter.report(logger, Level.SEVERE, "Background task stopped: " + name, e);
             }
         });
     }

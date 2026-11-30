@@ -80,7 +80,7 @@ public class AnalysisThread implements Runnable {
     private void closeConnection(Connection connection) {
         if (connection == null) return;
         try { connection.close(); }
-        catch (SQLException e) { logger.log(Level.FINE, "Unable to close monitoring connection", e); }
+        catch (SQLException e) { com.dom.waitmonitor.ErrorReporter.report(logger,Level.FINE,"Unable to close monitoring connection",e); }
     }
 
     private void resetBaselines() { calculator.reset(); }
@@ -116,15 +116,15 @@ public class AnalysisThread implements Runnable {
                 } catch (Exception e) {
                     if (Thread.currentThread().isInterrupted()) break;
                     connected = false;
-                    errorMessage = e.getMessage();
+                    errorMessage = com.dom.waitmonitor.ErrorReporter.describe(e);
                     inError = true;
                     closeConnection(connection);
                     connection = null;
                     if (!RetryPolicy.isRetryable(e)) {
-                        logger.log(Level.SEVERE, "Monitoring stopped after a non-retryable failure", e);
+                        com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Monitoring stopped after a non-retryable failure",e);
                         break;
                     }
-                    if (failures == 0) logger.log(Level.WARNING, "Database unavailable; monitoring will retry", e);
+                    if (failures == 0) com.dom.waitmonitor.ErrorReporter.report(logger,Level.WARNING,"Database unavailable; monitoring will retry",e);
                     failures++;
                     resetBaselines();
                     counter = 0;
@@ -138,7 +138,7 @@ public class AnalysisThread implements Runnable {
             closeConnection(connection);
             if(wallet!=null) {
                 try { wallet.close(); }
-                catch (java.io.IOException e) { logger.log(Level.WARNING,"Unable to remove temporary wallet",e); }
+                catch (java.io.IOException e) { com.dom.waitmonitor.ErrorReporter.report(logger,Level.WARNING,"Unable to remove temporary wallet",e); }
                 wallet=null;
             }
         }

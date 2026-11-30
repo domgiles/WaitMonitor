@@ -33,7 +33,7 @@ public class PreferencesFrame extends JDialog {
             jbInit();
 
         } catch (Exception e) {
-            e.printStackTrace();
+            com.dom.waitmonitor.ErrorReporter.report(java.util.logging.Logger.getLogger(PreferencesFrame.class.getName()), java.util.logging.Level.SEVERE, "Unable to open preferences", e);
         }
     }
 

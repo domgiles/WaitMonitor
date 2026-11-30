@@ -51,7 +51,7 @@ public final class WalletCredentials implements AutoCloseable {
                 throw new IOException("Wallet ZIP must contain cwallet.sso and tnsnames.ora at its root");
             wallet.shutdownHook=new Thread(()-> {
                 try { wallet.close(); }
-                catch(IOException e) { java.util.logging.Logger.getLogger(WalletCredentials.class.getName()).log(java.util.logging.Level.WARNING,"Unable to clean wallet at JVM shutdown",e); }
+                catch(IOException e) { com.dom.waitmonitor.ErrorReporter.report(java.util.logging.Logger.getLogger(WalletCredentials.class.getName()),java.util.logging.Level.WARNING,"Unable to clean wallet at JVM shutdown",e); }
             },"waitmonitor-wallet-cleanup");
             Runtime.getRuntime().addShutdownHook(wallet.shutdownHook);
             return wallet;

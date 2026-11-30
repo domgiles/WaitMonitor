@@ -42,7 +42,7 @@ public class VerticalLabel extends JPanel {
             g2d.rotate(Math.PI / 2.0);
             //g2d.drawString(getText(), x0, (float)(y0));
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "Unexpected Exception", e);
+            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unexpected Exception",e);
         }
     }
 

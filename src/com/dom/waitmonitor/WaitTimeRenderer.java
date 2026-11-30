@@ -60,7 +60,7 @@ public class WaitTimeRenderer extends JPanel implements TableCellRenderer {
             waitEvent = (WaitEvent)value;
 
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "Unexpected Exception : ", e);
+            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unexpected Exception : ",e);
         }
         return this;
     }

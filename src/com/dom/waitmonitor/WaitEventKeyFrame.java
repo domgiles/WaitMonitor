@@ -78,7 +78,7 @@ public class WaitEventKeyFrame extends JFrame {
 
         } catch (Exception e) {
             // TODO: Add catch code
-            logger.log(Level.SEVERE, "Exception in jbInit()", e);
+            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Exception in jbInit()",e);
         }
     }
 

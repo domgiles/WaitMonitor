@@ -17,7 +17,6 @@ import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Level;
-import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
 import javax.swing.JFrame;
@@ -46,15 +45,6 @@ public class WaitMonitorMain {
 
         logger.finest("Starting Run");
         Map parameters = parseCommandLine(args);
-        setMyLookAndFeel();
-        SplashWindow splashFrame = null;
-        URL imageURL = WaitMonitorMain.class.getClassLoader().getResource("images/databasetimesplash.png");
-        if (imageURL != null) {
-            splashFrame = new SplashWindow(new Frame(), Toolkit.getDefaultToolkit().createImage(imageURL));
-            splashFrame.display();
-        } else {
-            logger.log(Level.SEVERE, "Splash image not found");
-        }
         WaitMonitor wm = null;
         if ((parameters.get(CommandLineOptions.USERNAME) != null) ||
                 (parameters.get(CommandLineOptions.PASSWORD) != null) ||
@@ -88,6 +78,16 @@ public class WaitMonitorMain {
         logger.fine("Number of charts = " + wm.getMonitoredDatabase().size());
         int numberOfCharts = wm.getMonitoredDatabase().size();
         logger.fine("Number of databases to monitor = " + numberOfCharts);
+
+        setMyLookAndFeel();
+        SplashWindow splashFrame = null;
+        URL imageURL = WaitMonitorMain.class.getClassLoader().getResource("images/databasetimesplash.png");
+        if (imageURL != null) {
+            splashFrame = new SplashWindow(new Frame(), Toolkit.getDefaultToolkit().createImage(imageURL));
+            splashFrame.display();
+        } else {
+            logger.log(Level.SEVERE, "Splash image not found");
+        }
 
         WaitMonitorFrame wmf = new WaitMonitorFrame(wm, splashFrame);
         try {
@@ -138,7 +138,7 @@ public class WaitMonitorMain {
         try {
             WaitMonitorMain wm = new WaitMonitorMain(args);
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "Unexpected Exception : ", e);
+            ErrorReporter.startup(e);
             System.exit(-1);
         }
     }
@@ -149,7 +149,9 @@ public class WaitMonitorMain {
         Map<CommandLineOptions, Object> commandLineParameters = new HashMap<>();
         CommandLine cl;
         try {
+            ErrorReporter.setDebug(false);
             cl = clp.parse(options, args);
+            ErrorReporter.setDebug(cl.hasOption("debug"));
 
             if (cl.hasOption("h")) {
                 HelpFormatter formatter = new HelpFormatter();
@@ -178,17 +180,13 @@ public class WaitMonitorMain {
                 if (cl.hasOption("cf")) {
                     commandLineParameters.put(CommandLineOptions.CREDENTIALS_FILE, cl.getOptionValue("cf"));
                 }
-                if (cl.hasOption("debug")) {
-                    System.setProperty("java.util.logging.config.class", "com.dom.util.logging.LoggerConfig");
-                    LogManager.getLogManager().readConfiguration();
-                }
             }
             return commandLineParameters;
         } catch (ParseException e) {
             System.out.println("ERROR : " + e.getMessage());
             HelpFormatter formatter = new HelpFormatter();
             formatter.printHelp("parameters:", options);
-            throw new RuntimeException(e.getMessage());
+            throw new IllegalArgumentException("Invalid command-line arguments",e);
         }
     }
 
@@ -210,7 +208,7 @@ public class WaitMonitorMain {
 
         Option option100 = new Option("h", "print this message");
         option100.setLongOpt("help");
-        Option option20 = new Option("debug", "turn on debug information");
+        Option option20 = new Option("debug", "include diagnostic details and exception stack traces");
         options.addOption(option4);
         options.addOption(option5);
         options.addOption(option6);

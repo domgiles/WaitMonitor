@@ -243,7 +243,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "Chart update stopped", e);
+            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Chart update stopped",e);
         } finally {
             stopped = true;
         }
