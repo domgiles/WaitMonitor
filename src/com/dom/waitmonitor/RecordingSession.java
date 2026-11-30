@@ -35,13 +35,16 @@ final class RecordingSession implements AutoCloseable {
         }
     }
 
-    synchronized void stop() {
+    synchronized void stop() throws IOException {
         PrintWriter previous = writer;
         writer = null;
-        if (previous != null) previous.close();
+        if (previous != null) {
+            previous.close();
+            if(previous.checkError()) throw new IOException("Unable to finish recording file");
+        }
     }
 
-    @Override public synchronized void close() {
+    @Override public synchronized void close() throws IOException {
         closed = true;
         stop();
     }

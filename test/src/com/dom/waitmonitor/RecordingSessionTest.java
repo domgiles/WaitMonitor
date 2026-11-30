@@ -55,6 +55,15 @@ class RecordingSessionTest {
         assertEquals(1, closes.get());
     }
 
+    @Test void closeFailuresAreReportedRatherThanSilentlyIgnored() throws Exception {
+        RecordingSession session=new RecordingSession();
+        session.start(new StringWriter() {
+            @Override public void close() throws IOException { throw new IOException("synthetic close failure"); }
+        });
+        assertThrows(IOException.class,session::stop);
+        session.close();
+    }
+
     @Test void stoppingWaitsForAnInProgressWriteWithoutClosingUnderIt() throws Exception {
         CountDownLatch writing = new CountDownLatch(1), release = new CountDownLatch(1);
         StringWriter output = new StringWriter();
@@ -74,7 +83,7 @@ class RecordingSessionTest {
                 } catch (IOException e) { throw new AssertionError(e); }
             });
             assertTrue(writing.await(2, TimeUnit.SECONDS));
-            Future<?> close = pool.submit(session::close);
+            Future<?> close = pool.submit((Callable<Void>) () -> { session.close(); return null; });
             release.countDown();
             write.get(2, TimeUnit.SECONDS);
             close.get(2, TimeUnit.SECONDS);

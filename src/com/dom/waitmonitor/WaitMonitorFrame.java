@@ -15,7 +15,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.io.*;
+import java.io.PrintWriter;
 import java.text.DateFormat;
 import java.util.List;
 import java.util.*;
@@ -23,7 +23,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 
-public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceListener {
+public class WaitMonitorFrame extends JFrame implements PreferenceListener {
 
     private final FormLayout buttonLayout = new FormLayout("f:p:n, f:3dlu:n, f:p:n, f:3dlu:n, f:p:n, f:3dlu:n", "c:p:n");
     private final FormLayout formLayout1 = new FormLayout("f:p:g, f:p:n", "c:max(d;15dlu):n, c:3dlu:n, c:3dlu:n");
@@ -45,8 +45,8 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
     private List<JPanel> chartList = new LinkedList<JPanel>();
     private static final Logger logger = Logger.getLogger(WaitMonitorFrame.class.getName());
     private final WorkerGroup workers = new WorkerGroup();
-    private final RecordingSession recording = new RecordingSession();
-    private boolean shutdownRequested;
+    private RecordingWorker recording;
+    private volatile boolean shutdownRequested;
     private final List<Window> auxiliaryWindows = new ArrayList<>();
     private transient List<ConnectionListener> connectionListeners = new ArrayList<ConnectionListener>();
     private transient Preference preferences = new Preference(2, true, Preference.EventTypes.ForegroundOnly);
@@ -63,10 +63,33 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
             displayCharts();
 
             preferences.addPreferenceListener(this);
-            workers.add("waitmonitor-recording", this);
+            recording = new RecordingWorker(java.nio.file.Paths.get("."), preferences::getRefreshRate, this::writeRecordingSamples,
+                    new RecordingWorker.Listener() {
+                        public void started(java.nio.file.Path file) { SwingUtilities.invokeLater(() -> {
+                            if(shutdownRequested) return;
+                            recordButton.setEnabled(true);
+                            JOptionPane.showMessageDialog(WaitMonitorFrame.this,"Recording data into file " + file.getFileName() + ".\nPressing the record button again will halt the recording","Recording",JOptionPane.INFORMATION_MESSAGE,imageBigRecord);
+                        }); }
+                        public void stopped() { SwingUtilities.invokeLater(() -> {
+                            if(shutdownRequested) return;
+                            recordButton.setSelected(false);
+                            recordButton.setEnabled(true);
+                            JOptionPane.showMessageDialog(WaitMonitorFrame.this,"Stopping recording","Recording",JOptionPane.INFORMATION_MESSAGE,imageBigRecord);
+                        }); }
+                        public void failed(Exception error) {
+                            ErrorReporter.report(logger,Level.SEVERE,"Recording stopped",error);
+                            SwingUtilities.invokeLater(() -> {
+                                if(shutdownRequested) return;
+                                recordButton.setSelected(false);
+                                recordButton.setEnabled(true);
+                                JOptionPane.showMessageDialog(WaitMonitorFrame.this,ErrorReporter.describe(error),"Recording stopped",JOptionPane.ERROR_MESSAGE);
+                            });
+                        }
+                    });
+            workers.add("waitmonitor-recording", recording);
         } catch (Exception e) {
             workers.close();
-            recording.close();
+            if(recording!=null) recording.close();
             throw new IllegalStateException("Unable to initialize monitoring", e);
         }
     }
@@ -77,13 +100,8 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
 
     /** Also used by the JVM shutdown hook. Do not call on the Swing event thread. */
     public void shutdownMonitoring() {
+        if(recording!=null) recording.close();
         workers.close();
-        try {
-            // If a driver or disk write ignores cancellation, do not wait again.
-            if (workers.awaitStopped(0, java.util.concurrent.TimeUnit.SECONDS)) recording.close();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     /** Stop first, then wait away from the Swing event thread. Also handles programmatic disposal. */
@@ -179,28 +197,13 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
     }
 
 
-    public void run() {
-        try {
-            while (!Thread.currentThread().isInterrupted()) {
-                try {
-                    recording.write(writer -> {
-                        String timestamp = DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis()));
-                        for (JPanel panel : chartList) {
-                            if (panel instanceof WaitChart) {
-                                WaitChart chart = (WaitChart) panel;
-                                RecordingCsv.writeSample(writer, chart.getDisplayName(), timestamp, chart.getRecordingValues());
-                            }
-                        }
-                    });
-                } catch (IOException e) {
-                    com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Recording stopped after a write failure",e);
-                }
-                Thread.sleep(preferences.getRefreshRate());
+    private void writeRecordingSamples(PrintWriter writer) {
+        String timestamp = DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis()));
+        for (JPanel panel : chartList) {
+            if (panel instanceof WaitChart) {
+                WaitChart chart = (WaitChart) panel;
+                RecordingCsv.writeSample(writer, chart.getDisplayName(), timestamp, chart.getRecordingValues());
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } finally {
-            recording.close();
         }
     }
 
@@ -228,28 +231,16 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
 
 
     private void recordButtonActionPerformed(ActionEvent e) {
+        recordButton.setEnabled(false);
         try {
             if (recordButton.isSelected()) {
-                String OUTPUTFILE = "waits";
-                String fileName = OUTPUTFILE + DateFormat.getDateTimeInstance().format(new Date(System.currentTimeMillis()));
-                fileName = fileName.replaceAll("[\\W]", "");
-                File monitorFile = new File(fileName + ".csv");
-
-                logger.fine("Creating output file " + fileName + ".csv");
-                synchronized (recording) {
-                    recording.start(monitorFile.toPath());
-                    recording.write(RecordingCsv::writeHeader);
-                }
-                JOptionPane.showMessageDialog(this, "Recording data into file " + fileName + ".csv.\nPressing the record button again will halt the recording", "Recording",
-                        JOptionPane.INFORMATION_MESSAGE, imageBigRecord);
-
-            } else {
-                recording.stop();
-                JOptionPane.showMessageDialog(this, "Stopping recording", "Recording", JOptionPane.INFORMATION_MESSAGE, imageBigRecord);
-            }
-        } catch (IOException | IllegalStateException ex) {
+                String prefix = "waits" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("ddMMMyyyyHHmmss", java.util.Locale.ENGLISH));
+                recording.startRecording(prefix);
+            } else recording.stopRecording();
+        } catch (IllegalArgumentException | IllegalStateException error) {
             recordButton.setSelected(false);
-            com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unable to write to results file",ex);
+            recordButton.setEnabled(true);
+            ErrorReporter.report(logger,Level.SEVERE,"Unable to change recording state",error);
         }
     }
 

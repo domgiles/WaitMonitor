@@ -71,7 +71,14 @@ available while the monitor is unavailable.
 
 Recording writes, stopping and closing share one session owner. Shutdown flushes
 and closes the recording when its worker exits. Detected write failures stop that
-recording and are logged. File naming is unchanged; CSV formatting is handled by `RecordingCsv`.
+recording and are logged, with a concise error dialog and Record-button reset.
+`RecordingWorker` owns file creation, writing and closing; the Swing thread only
+submits bounded start/stop commands and handles confirmations. Pending operations
+disable the Record button until acknowledged. Filenames use the familiar timestamp
+prefix plus an atomically created unique suffix, so rapid restarts cannot truncate
+an earlier recording. A failed start removes its new incomplete file. Completed
+rows are preserved when a later write fails. CSV formatting is unchanged and is
+handled by `RecordingCsv`.
 
 ## Source structure
 
@@ -91,7 +98,8 @@ All application classes are under `src/com/dom/waitmonitor/`.
 | `dbmonitor/AnalysisThread` | Runnable task for connections, polling, deltas and event aggregation |
 | `dbmonitor/MonitorConnections`, `dbmonitor/RetryPolicy` | Connection-local deadlines and controlled recovery |
 | `concurrent/WorkerGroup` | Explicit task startup, cancellation and bounded shutdown |
-| `RecordingSession` | Serialized recording writes and writer ownership |
+| `RecordingSession` | Serialized recording writes and checked close/flush failures |
+| `RecordingWorker` | Background file ownership, unique filenames and queued recording commands |
 | `RecordingCsv` | One CSV header and escaped, named, timestamped sample rows |
 | `dbmonitor/WaitEvent`, `dbmonitor/WaitEventComparator` | Event data and ranking |
 | `dbmonitor/WaitEventsTestHarness` | Standalone monitoring test harness |

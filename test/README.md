@@ -138,6 +138,11 @@ throwables in normal logging, retention of the cause in debug mode, and actual
 headless startup with a missing configuration file both with and without `-debug`.
 They verify nonzero exit status and absence of splash/HeadlessException errors.
 
+Recording-worker tests cover unique names for repeated timestamp prefixes,
+Swing responsiveness during blocked file opening, background writer ownership,
+shutdown cleanup, stopped writes after disk errors, failed-start cleanup and
+closed-worker command rejection. Session tests also cover close/flush failures.
+
 ## Code quality and modernization backlog
 
 1. Lifecycle ownership and recording-writer ownership are implemented. Continue
