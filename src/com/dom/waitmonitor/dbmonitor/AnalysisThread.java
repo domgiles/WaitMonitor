@@ -17,7 +17,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 
-public class AnalysisThread extends Thread {
+public class AnalysisThread implements Runnable {
 
     private volatile boolean connected = false;
     private volatile boolean inError = false;
@@ -41,7 +41,6 @@ public class AnalysisThread extends Thread {
     private String password = null;
     private String username = null;
     private String credentials = null;
-    private Thread thisThread = null;
     private int databaseVersion = 10;
     private volatile String errorMessage = null;
 
@@ -54,9 +53,7 @@ public class AnalysisThread extends Thread {
             this.password = WaitMonitorFactory.decrypt(password.substring(password.indexOf("(") + 1, password.length() - 1));
             this.preference = preference;
             this.credentials = credentials;
-            thisThread = new Thread(this);
-            thisThread.start();
-            logger.fine("AnalysisThread() Started");
+            logger.fine("AnalysisThread configured");
         } catch (Exception e) {
             logger.fine("Creation of AnalysisThread failed with Exception, rethrowing Exception : ");
             throw e;
@@ -75,25 +72,28 @@ public class AnalysisThread extends Thread {
             connected = false;
             connection = null;
             do {
-                boolean validConnection = true;
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
                 try {
                     if (this.credentials != null) {
                         OracleUtilities.setupSecureOracleCloudProperties("SBUtilSecurePassw0rd!", this.credentials);
                     }
                     connection = connect(username, password, connectString);
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
                     errorMessage = null;
                     inError = false;
                     ((OracleConnection) connection).setDefaultRowPrefetch(250);
                     databaseVersion = OracleUtilities.getOracleVersion(connection);
-                    validConnection = true;
                     connected = true;
                     retry = false;
                     logger.fine("Connection Attempt Succeeded");
                 } catch (InterruptedException e) {
+                    if (connection != null) {
+                        try { connection.close(); }
+                        catch (SQLException closeFailure) { e.addSuppressed(closeFailure); }
+                    }
                     throw e;
                 } catch (Exception e) {
                     logger.log(Level.FINE, "Connection failed : ", e);
-                    validConnection = false;
                     inError = true;
                     errorMessage = e.getMessage();
                     connected = false;
@@ -123,21 +123,26 @@ public class AnalysisThread extends Thread {
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 connection = getAndValidateConnection(connection);
+                if (Thread.currentThread().isInterrupted()) break;
                 if (counter % 10 == 0) {
                     findCPUCount(connection);
                 }
                 pollWaitEventClasses(connection);
                 pollWaitEvents(connection);
-                sleep(preference.getRefreshRate());
+                Thread.sleep(preference.getRefreshRate());
                 counter++;
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             logger.fine("Monitoring interrupted");
         } catch (Exception e) {
-            errorMessage = e.getMessage();
-            inError = true;
-            logger.log(Level.SEVERE, "Monitoring stopped after a background failure", e);
+            if (Thread.currentThread().isInterrupted()) {
+                logger.fine("Monitoring stopped during a database operation");
+            } else {
+                errorMessage = e.getMessage();
+                inError = true;
+                logger.log(Level.SEVERE, "Monitoring stopped after a background failure", e);
+            }
         } finally {
             connected = false;
             if (connection != null) {

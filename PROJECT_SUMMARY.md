@@ -24,6 +24,26 @@ Preferences allow a refresh interval of 1–10 seconds, automatic Y-axis rescali
 
 Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. The output has custom headers, including a tab-separated connection-string row; it should not be assumed to be a normalized rectangular CSV, particularly when recording multiple databases.
 
+## Background lifecycle
+
+Constructing a monitor, chart panel or main frame does not start background work.
+`WaitMonitorMain` explicitly calls `startMonitoring()` after frame initialization.
+`WorkerGroup` owns a fixed set of named executor tasks for polling, chart updates
+and recording. It stops all tasks before waiting, and shares one five-second
+shutdown deadline across the group. Disposing the main frame starts cleanup off
+the Swing event thread and disposes auxiliary windows. A JVM shutdown hook also
+requests the same cleanup; forced process termination cannot run that hook.
+
+Workers respect interruption during polling delays and retries, and close their
+connections on exit. A connection returned after cancellation is closed before
+use. Workers are daemon threads so a driver ignoring cancellation cannot hold the
+process open indefinitely. JDBC timeouts remain necessary to bound such calls;
+interruption alone cannot guarantee cancellation.
+
+Recording writes, stopping and closing share one session owner. Shutdown flushes
+and closes the recording when its worker exits. Detected write failures stop that
+recording and are logged. File naming and the existing CSV layout are unchanged.
+
 ## Source structure
 
 All application classes are under `src/com/dom/waitmonitor/`.
@@ -39,7 +59,9 @@ All application classes are under `src/com/dom/waitmonitor/`.
 | `MyWaitColumnRenderer`, `WaitTimeRenderer` | Table header and percentage-bar rendering |
 | `VerticalLabel`, `VerticalLabelUI` | Rotated labels |
 | `SplashWindow`, `ErrorPanel`, `ConnectionListener` | Startup display, error display and connection notifications |
-| `dbmonitor/AnalysisThread` | Connections, polling, deltas and event aggregation |
+| `dbmonitor/AnalysisThread` | Runnable task for connections, polling, deltas and event aggregation |
+| `concurrent/WorkerGroup` | Explicit task startup, cancellation and bounded shutdown |
+| `RecordingSession` | Serialized recording writes and writer ownership |
 | `dbmonitor/WaitEvent`, `dbmonitor/WaitEventComparator` | Event data and ranking |
 | `dbmonitor/WaitEventsTestHarness` | Standalone monitoring test harness |
 | `jaxb/` | Generated XML-binding classes, including `WaitMonitor`, `MonitoredDatabase` and `ObjectFactory` |
@@ -138,7 +160,7 @@ The distribution also contains `dbtimemonitor/bin/dbtimemonitor` and `dbtimemoni
 ## Operational limits
 
 - A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
-- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Automatic recovery after polling failures and a complete application shutdown lifecycle are still pending.
+- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Automatic recovery after polling failures is still pending; normal shutdown now cancels the worker group and waits up to five seconds.
 - Background threads perform polling and some UI updates; the implementation does not consistently confine Swing updates to the event-dispatch thread.
 - Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.

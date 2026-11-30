@@ -3,13 +3,13 @@ package com.dom.waitmonitor;
 
 import com.dom.util.layoutmanagers.VerticalFlowLayout;
 import com.dom.waitmonitor.dbmonitor.AnalysisThread;
+import com.dom.waitmonitor.concurrent.WorkerGroup;
 import com.dom.waitmonitor.jaxb.MonitoredDatabase;
 import com.dom.waitmonitor.jaxb.WaitMonitor;
 import com.jgoodies.forms.layout.CellConstraints;
 import com.jgoodies.forms.layout.FormLayout;
 
 import javax.swing.*;
-import javax.swing.table.AbstractTableModel;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -25,8 +25,6 @@ import java.util.logging.Logger;
 
 public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceListener {
 
-    //private JTable monitorTable = new JTable();
-    private AbstractTableModel monitorAbstractTable = null;
     private final FormLayout buttonLayout = new FormLayout("f:p:n, f:3dlu:n, f:p:n, f:3dlu:n, f:p:n, f:3dlu:n", "c:p:n");
     private final FormLayout formLayout1 = new FormLayout("f:p:g, f:p:n", "c:max(d;15dlu):n, c:3dlu:n, c:3dlu:n");
     private final FormLayout mainFormLayout = new FormLayout("f:max(d;20dlu):g", "c:max(d;12dlu):n, c:max(d;11dlu):n, c:3dlu:n, c:max(d;15dlu):g");
@@ -46,10 +44,12 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
     private JToggleButton recordButton = new JToggleButton();
     private List<JPanel> chartList = new LinkedList<JPanel>();
     private static final Logger logger = Logger.getLogger(WaitMonitorFrame.class.getName());
-    private Thread thisThread = null;
+    private final WorkerGroup workers = new WorkerGroup();
+    private final RecordingSession recording = new RecordingSession();
+    private boolean shutdownRequested;
+    private final List<Window> auxiliaryWindows = new ArrayList<>();
     private transient List<ConnectionListener> connectionListeners = new ArrayList<ConnectionListener>();
     private transient Preference preferences = new Preference(2, true, Preference.EventTypes.ForegroundOnly);
-    private transient PrintWriter outputFileWriter = null;
     private VerticalFlowLayout verticalFlowLayout = new VerticalFlowLayout();
     private WaitMonitor waitMonitor = null;
     WaitChart wc = new WaitChart();
@@ -58,16 +58,54 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
         this.waitMonitor = waitMonitor;
         try {
             initSources();
-            //initTable();
             jbInit();
             displayCharts();
 
-            thisThread = new Thread(this);
             preferences.addPreferenceListener(this);
-            thisThread.start();
+            workers.add("waitmonitor-recording", this);
         } catch (Exception e) {
-            e.printStackTrace();
+            workers.close();
+            recording.close();
+            throw new IllegalStateException("Unable to initialize monitoring", e);
         }
+    }
+
+    public void startMonitoring() {
+        workers.start();
+    }
+
+    /** Also used by the JVM shutdown hook. Do not call on the Swing event thread. */
+    public void shutdownMonitoring() {
+        workers.close();
+        try {
+            // If a driver or disk write ignores cancellation, do not wait again.
+            if (workers.awaitStopped(0, java.util.concurrent.TimeUnit.SECONDS)) recording.close();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Stop first, then wait away from the Swing event thread. Also handles programmatic disposal. */
+    @Override public void dispose() {
+        synchronized (this) {
+            if (!shutdownRequested) {
+                shutdownRequested = true;
+                workers.requestStop();
+                Thread shutdown = new Thread(this::shutdownMonitoring, "waitmonitor-shutdown");
+                shutdown.setDaemon(false);
+                shutdown.start();
+            }
+        }
+        for (Window window : new ArrayList<>(auxiliaryWindows)) window.dispose();
+        super.dispose();
+    }
+
+    private void showOwnedWindow(Window window) {
+        auxiliaryWindows.add(window);
+        window.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent event) { auxiliaryWindows.remove(window); }
+        });
+        centerAndShow(window);
     }
 
     @Override
@@ -111,6 +149,8 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
                 at = new AnalysisThread(md.getUsername(), md.getPassword(), "jdbc:oracle:thin:@" + md.getConnectString(), md.getCredentialsLocation(), preferences);
                 wc = new WaitChart(at, md.getDisplayName(), preferences);
                 chartList.add(wc);
+                workers.add("waitmonitor-poll-" + serversConnected, at);
+                workers.add("waitmonitor-chart-" + serversConnected, wc);
             } catch (Exception e) {
                 ErrorPanel errorPanel = new ErrorPanel((md.getDisplayName() == null) ? md.getConnectString() : md.getDisplayName(), "Unable to conect to server : " + e.getMessage());
                 errorPanel.setOpaque(true);
@@ -139,32 +179,31 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
 
 
     public void run() {
-
-        while (true) {
-            try {
-                if (monitorAbstractTable != null) {
-                    monitorAbstractTable.fireTableDataChanged();
-                }
-                if (recordButton.isSelected()) {
-                    if (outputFileWriter != null) {
-                        outputFileWriter.print(DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis())) + ", ");
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    recording.write(writer -> {
+                        writer.print(DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis())) + ", ");
                         for (JPanel chart : chartList) {
-                            if (chart instanceof WaitChart) {
-                                outputFileWriter.println(" " + ((WaitChart) chart).getFormattedResults());
-                            }
+                            if (chart instanceof WaitChart) writer.println(" " + ((WaitChart) chart).getFormattedResults());
                         }
-                    }
+                    });
+                } catch (IOException e) {
+                    logger.log(Level.SEVERE, "Recording stopped after a write failure", e);
                 }
                 Thread.sleep(preferences.getRefreshRate());
-            } catch (InterruptedException ignored) {
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            recording.close();
         }
     }
 
     private void preferencesButtonActionPerformed(ActionEvent e) {
         PreferencesFrame pf = new PreferencesFrame(preferences);
         pf.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        centerAndShow(pf);
+        showOwnedWindow(pf);
     }
 
     public static void centerAndShow(Window aWindow) {
@@ -193,38 +232,38 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
                 File monitorFile = new File(fileName + ".csv");
 
                 logger.fine("Creating output file " + fileName + ".csv");
-                outputFileWriter = new PrintWriter(new BufferedWriter(new FileWriter(monitorFile)));
-                for (JPanel chart : chartList) {
-                    if (chart instanceof WaitChart) {
-                        outputFileWriter.print(((WaitChart) chart).getConnectString() + "\t");
-                    }
+                synchronized (recording) {
+                    recording.start(monitorFile.toPath());
+                    recording.write(writer -> {
+                        for (JPanel chart : chartList) {
+                            if (chart instanceof WaitChart) writer.print(((WaitChart) chart).getConnectString() + "\t");
+                        }
+                        writer.println();
+                        writer.print("Time  ");
+                        for (JPanel chart : chartList) {
+                            if (chart instanceof WaitChart) {
+                                writer.print("CPU Time, Scheduler, User I/O, System I/O, Concurrency, Application, Commit, Configuration, Administrative, Network, Queuing, Other");
+                            }
+                        }
+                        writer.println();
+                    });
                 }
-                outputFileWriter.println();
-                outputFileWriter.print("Time  ");
-                for (JPanel chart : chartList) {
-                    if (chart instanceof WaitChart) {
-                        outputFileWriter.print("CPU Time, Scheduler, User I/O, System I/O, Concurrency, Application, Commit, Configuration, Administrative, Network, Queuing, Other");
-                    }
-                }
-                outputFileWriter.println();
                 JOptionPane.showMessageDialog(this, "Recording data into file " + fileName + ".csv.\nPressing the record button again will halt the recording", "Recording",
                         JOptionPane.INFORMATION_MESSAGE, imageBigRecord);
 
             } else {
-                if (outputFileWriter != null) {
-                    outputFileWriter.close();
-                    outputFileWriter = null;
-                }
+                recording.stop();
                 JOptionPane.showMessageDialog(this, "Stopping recording", "Recording", JOptionPane.INFORMATION_MESSAGE, imageBigRecord);
             }
-        } catch (IOException ex) {
+        } catch (IOException | IllegalStateException ex) {
+            recordButton.setSelected(false);
             logger.log(Level.SEVERE, "Unable to write to results file", ex);
         }
     }
 
     private void keyButtonActionPerformed(ActionEvent e) {
         WaitEventKeyFrame wekf = new WaitEventKeyFrame();
-        centerAndShow(wekf);
+        showOwnedWindow(wekf);
     }
 
 
@@ -305,13 +344,6 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
         headerLabelsPanel.add(waitClassHeaderLabel, new CellConstraints(1, 1, 1, 1, CellConstraints.CENTER, CellConstraints.CENTER));
         headerLabelsPanel.add(topTenHeaderLabel, new CellConstraints(2, 1, 1, 1, CellConstraints.DEFAULT, CellConstraints.DEFAULT));
         this.getContentPane().add(headerLabelsPanel, new CellConstraints(1, 2, 1, 1, CellConstraints.FILL, CellConstraints.FILL));
-        this.addWindowListener(new WindowAdapter() {
-
-            public void windowClosing(WindowEvent e) {
-                this_windowClosing(e);
-            }
-
-        });
         //tableScrollPanel.getViewport().add(monitorTable, null);
         chartParentPanel.setLayout(verticalFlowLayout);
         tableScrollPanel.getViewport().add(chartParentPanel, null);
@@ -321,9 +353,5 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
         this.setResizable(false);
     }
 
-
-    private void this_windowClosing(WindowEvent e) {
-        logger.fine("WaitMonitorFrameClosing");
-    }
 
 }

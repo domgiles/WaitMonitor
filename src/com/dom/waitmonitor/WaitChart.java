@@ -40,7 +40,6 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     private static final int NUMBEROFTICKS = 120;
     private static final Logger logger = Logger.getLogger(WaitChart.class.getName());
     private static final String[] COLUMNS = new String[]{"Wait Event", "Wait %", "Time Waited", "Waits"};
-    private Thread thisThread = null;
 
 
     public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
@@ -113,10 +112,8 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
             this.setBackground(Color.BLACK);
             initTable();
             jbInit();
-            thisThread = new Thread(this);
-            thisThread.start();
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "WaitChart()", e);
+            throw new IllegalStateException("Unable to initialize database chart", e);
         }
 
         logger.fine("New WaitChart() created");
@@ -217,7 +214,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
 
     public void run() {
         try {
-            while (true) {
+            while (!Thread.currentThread().isInterrupted()) {
                 switch (getState()) {
                     case RUNNING:
                         if (analysisThread != null) {
@@ -253,6 +250,8 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
                 Thread.sleep(preferences.getRefreshRate());
                 moveToRequestedState();
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             logger.log(Level.SEVERE, "run()", e);
         }

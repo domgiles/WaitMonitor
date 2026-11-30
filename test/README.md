@@ -56,33 +56,39 @@ Only this project's compiled test directory and the Jupiter engine are scanned,
 so sibling-project tests and legacy bundled JUnit classes are not discovered.
 
 The polling tests instantiate the existing no-argument AnalysisThread and set
-private configuration reflectively because the normal constructor starts a
-thread immediately. This is a temporary test adapter, not a recommended design;
+private configuration reflectively because its configuration is not yet exposed
+through a dedicated sampling dependency. Constructors now configure objects only;
+WorkerGroup starts their Runnable tasks explicitly. This is a temporary test
+adapter, not a recommended design;
 replace it with constructor-injected dependencies when that refactor is approved.
 The JDBC double rejects unexpected API calls instead of silently accepting them.
 
 This suite protects selected existing behaviour, not overall correctness or
 thread safety. It deliberately does not freeze known defects such as refresh
-changes corrupting deltas, zero-total percentages, retry loops, counter-reset
-spikes. Process termination on worker failure is now covered by a regression test. The legacy Oracle and cipher cases document
+changes corrupting deltas, zero-total percentages, retry loops or counter-reset
+spikes. Process termination on worker failure is now covered by a regression
+test. The legacy Oracle and cipher cases document
 compatibility obligations; revise them deliberately when support is retired.
-Worker tests now cover failure containment, active/invalid connection cleanup and
-interruption during connection establishment. Their expected failure diagnostics
-are captured rather than printed. Real Oracle integration, complete application
-shutdown, network timeouts, recording failures and cross-thread publication still
-need additional tests.
+Worker tests cover failure containment, active/invalid connection cleanup,
+interruption during connection establishment, explicit one-shot startup, stopping
+all workers, bounded waits, worker names, and late connection cleanup. Recording
+tests cover flush/close, restart after stopping, failed writes and concurrent
+close. Expected worker failure diagnostics are captured rather than printed.
+Real Oracle integration, graphical window-disposal integration, real driver
+timeouts, and cross-thread sample publication still need additional tests.
 
 ## Code quality and modernization backlog
 
-1. Separate connection/query access, sample calculation, scheduling and recording.
+1. Lifecycle ownership and recording-writer ownership are implemented. Continue
+   separating connection/query access and sample calculation from scheduling.
    Inject connection factories and a monotonic clock. Keep constructors free of
    thread startup and I/O; expose explicit start/stop/close operations.
-2. Replace the Thread subclass plus wrapper thread with managed tasks. Prevent
+2. The Thread subclass plus wrapper thread has been replaced by managed tasks. Prevent
    overlapping polls per database and bound executor/queue sizes. Use named
    workers, retained Future handles and an explicit policy for unexpected task
    exceptions so scheduled polling cannot stop silently.
-3. Respect interruption, close JDBC resources, and implement bounded shutdown
-   with shutdown/awaitTermination followed by cancellation where needed. Pair
+3. Interruption, JDBC cleanup and bounded group shutdown are implemented. Keep
+   cancellation before awaitTermination, with an explicit deadline. Pair
    interruption with JDBC timeouts: interruption alone cannot guarantee a blocked
    driver call will return. Never use System.exit in a monitor worker.
 4. Publish immutable whole-sample snapshots atomically. Give each JDBC connection

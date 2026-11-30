@@ -9,8 +9,6 @@ import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.Toolkit;
 import java.awt.Window;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 
 import java.io.File;
 
@@ -91,21 +89,24 @@ public class WaitMonitorMain {
         logger.fine("Number of databases to monitor = " + numberOfCharts);
 
         WaitMonitorFrame wmf = new WaitMonitorFrame(wm, splashFrame);
-        wmf.addConnectionListener(splashFrame);
-        wmf.setSize(950, (numberOfCharts * 167) + 65);
-        wmf.setTitle(wm.getTitle());
-        wmf.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        wmf.addWindowListener(new WindowAdapter() {
-
-                public void windowClosing(WindowEvent e) {
-                    logger.fine("Exiting");
-                    System.exit(0);
-                }
-
-            });
-        centerAndShow(wmf);
-
-        splashFrame.dispose();
+        try {
+            Runtime.getRuntime().addShutdownHook(new Thread(wmf::shutdownMonitoring, "waitmonitor-shutdown-hook"));
+            if (splashFrame != null) wmf.addConnectionListener(splashFrame);
+            wmf.setSize(950, (numberOfCharts * 167) + 65);
+            wmf.setTitle(wm.getTitle());
+            wmf.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+            wmf.startMonitoring();
+            centerAndShow(wmf);
+        } catch (Exception e) {
+            wmf.dispose();
+            throw e;
+        } finally {
+            if (splashFrame != null) {
+                Window owner = splashFrame.getOwner();
+                splashFrame.dispose();
+                if (owner != null) owner.dispose();
+            }
+        }
     }
 
     private void setMyLookAndFeel() {

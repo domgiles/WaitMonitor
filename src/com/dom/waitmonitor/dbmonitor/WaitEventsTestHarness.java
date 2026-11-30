@@ -2,6 +2,8 @@ package com.dom.waitmonitor.dbmonitor;
 
 
 import com.dom.waitmonitor.Preference;
+import com.dom.waitmonitor.WaitMonitorFactory;
+import com.dom.waitmonitor.concurrent.WorkerGroup;
 import com.dom.waitmonitor.Preference.EventTypes;
 
 import java.util.Map;
@@ -12,16 +14,16 @@ import java.util.logging.Logger;
 public class WaitEventsTestHarness {
     private static final Logger logger = Logger.getLogger(WaitEventsTestHarness.class.getName());
 
-    public WaitEventsTestHarness() throws Exception {
-        long c = System.currentTimeMillis();
-        AnalysisThread at = new AnalysisThread("system", "manager1", "jdbc:oracle:thin:@//192.168.128.129/orcl", null, new Preference(1, true, EventTypes.ForegroundOnly));
-        logger.fine("Created Thread in " + (System.currentTimeMillis() - c));
-        //at.collectSystemStats();
-        for (int i = 0; i < 10; i++) {
-            long s = System.currentTimeMillis();
-            Map<String, WaitEvent> list = at.getWaitEventClasses();
-            print(list);
-            Thread.sleep(1000);
+    public WaitEventsTestHarness(String username, String password, String connectString) throws Exception {
+        AnalysisThread at = new AnalysisThread(username, "enc(" + WaitMonitorFactory.encrypt(password) + ")",
+                connectString, null, new Preference(1, true, EventTypes.ForegroundOnly));
+        try (WorkerGroup workers = new WorkerGroup()) {
+            workers.add("waitmonitor-test-harness", at);
+            workers.start();
+            for (int i = 0; i < 10; i++) {
+                print(at.getWaitEventClasses());
+                Thread.sleep(1000);
+            }
         }
     }
 
@@ -34,7 +36,11 @@ public class WaitEventsTestHarness {
 
     public static void main(String[] args) {
         try {
-            WaitEventsTestHarness weth = new WaitEventsTestHarness();
+            if (args.length != 3) {
+                System.err.println("Usage: WaitEventsTestHarness <username> <password> <jdbc-url>");
+                return;
+            }
+            new WaitEventsTestHarness(args[0], args[1], args[2]);
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Unexpected Exception", e);
         }
