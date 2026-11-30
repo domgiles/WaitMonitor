@@ -19,8 +19,8 @@ import java.util.logging.Logger;
 
 public class AnalysisThread extends Thread {
 
-    private boolean connected = false;
-    private boolean inError = false;
+    private volatile boolean connected = false;
+    private volatile boolean inError = false;
     private boolean retry = true;
     private int cpuCount = 0;
     private long previousBackGroundTime = 0;
@@ -43,7 +43,7 @@ public class AnalysisThread extends Thread {
     private String credentials = null;
     private Thread thisThread = null;
     private int databaseVersion = 10;
-    private String errorMessage = null;
+    private volatile String errorMessage = null;
 
 
     public AnalysisThread(String username, String password, String connectString, String credentials, Preference preference) throws Exception, Error {
@@ -69,6 +69,10 @@ public class AnalysisThread extends Thread {
     public Connection getAndValidateConnection(Connection conn) throws Exception {
         Connection connection = conn;
         if (connection == null || connection.isClosed() || (!connection.isValid(1))) {
+            if (connection != null) {
+                connection.close();
+            }
+            connected = false;
             connection = null;
             do {
                 boolean validConnection = true;
@@ -85,6 +89,8 @@ public class AnalysisThread extends Thread {
                     connected = true;
                     retry = false;
                     logger.fine("Connection Attempt Succeeded");
+                } catch (InterruptedException e) {
+                    throw e;
                 } catch (Exception e) {
                     logger.log(Level.FINE, "Connection failed : ", e);
                     validConnection = false;
@@ -114,22 +120,36 @@ public class AnalysisThread extends Thread {
     public void run() {
         Connection connection = null;
         int counter = 0;
-        while (true) {
-            try {
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
                 connection = getAndValidateConnection(connection);
-//                if (cpuCount == 0)
-                if (counter % 10 == 0)
+                if (counter % 10 == 0) {
                     findCPUCount(connection);
+                }
                 pollWaitEventClasses(connection);
                 pollWaitEvents(connection);
                 sleep(preference.getRefreshRate());
                 counter++;
-            } catch (Exception e) {
-                logger.log(Level.SEVERE, "Caught Exception in run() of AnalysisThread", e);
-                System.exit(-1);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.fine("Monitoring interrupted");
+        } catch (Exception e) {
+            errorMessage = e.getMessage();
+            inError = true;
+            logger.log(Level.SEVERE, "Monitoring stopped after a background failure", e);
+        } finally {
+            connected = false;
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (SQLException e) {
+                    logger.log(Level.FINE, "Unable to close monitoring connection", e);
+                }
             }
         }
     }
+
 
     private void findCPUCount(Connection connection) throws SQLException {
         OraclePlatform op = OracleUtilities.getPlatform(connection);

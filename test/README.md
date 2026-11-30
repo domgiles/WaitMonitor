@@ -64,10 +64,13 @@ The JDBC double rejects unexpected API calls instead of silently accepting them.
 This suite protects selected existing behaviour, not overall correctness or
 thread safety. It deliberately does not freeze known defects such as refresh
 changes corrupting deltas, zero-total percentages, retry loops, counter-reset
-spikes or process termination. The legacy Oracle and cipher cases document
+spikes. Process termination on worker failure is now covered by a regression test. The legacy Oracle and cipher cases document
 compatibility obligations; revise them deliberately when support is retired.
-Real Oracle integration, lifecycle/cancellation, network timeouts, recording
-failures and cross-thread publication still need additional tests.
+Worker tests now cover failure containment, active/invalid connection cleanup and
+interruption during connection establishment. Their expected failure diagnostics
+are captured rather than printed. Real Oracle integration, complete application
+shutdown, network timeouts, recording failures and cross-thread publication still
+need additional tests.
 
 ## Code quality and modernization backlog
 

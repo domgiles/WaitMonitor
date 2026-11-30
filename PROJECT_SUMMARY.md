@@ -86,7 +86,7 @@ On loading a valid file, plaintext passwords are converted to `enc(...)` values 
 
 Password conversion uses `PBEWithMD5AndDES`, an embedded passphrase, a fixed eight-byte salt and 20 iterations, followed by Base64 encoding. This is reversible credential obfuscation with the decryption material shipped in the application. It should not be described as strong protection for stored credentials.
 
-Oracle Cloud credentials are passed to shared Oracle connection utilities through `CredentialsLocation` or `-cf`. Command-line passwords are visible in process arguments, and debug startup logging includes parsed argument values, including the password.
+Oracle Cloud credentials are passed to shared Oracle connection utilities through `CredentialsLocation` or `-cf`. Command-line passwords are visible in process arguments. Startup no longer logs the complete parsed argument map; connection strings are still logged in some paths.
 
 ## Build and dependencies
 
@@ -127,7 +127,7 @@ java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -u moni
 # Oracle Cloud credentials
 java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -u admin -p example_password -cs connection_alias -cf /path/to/credentials
 
-# Debug logging (includes parsed connection arguments)
+# Debug logging
 java -cp 'jar/waitmonitor.jar:lib/*' com.dom.waitmonitor.WaitMonitorMain -c databases.xml -debug
 ```
 
@@ -138,7 +138,7 @@ The distribution also contains `dbtimemonitor/bin/dbtimemonitor` and `dbtimemoni
 ## Operational limits
 
 - A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
-- Connection validation and retry logic exist, but an exception escaping the polling loop logs an error and exits the application. Automatic recovery is therefore not guaranteed for every failure.
+- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Automatic recovery after polling failures and a complete application shutdown lifecycle are still pending.
 - Background threads perform polling and some UI updates; the implementation does not consistently confine Swing updates to the event-dispatch thread.
 - Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.

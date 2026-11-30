@@ -17,7 +17,6 @@ import java.io.File;
 import java.net.URL;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
@@ -59,10 +58,6 @@ public class WaitMonitorMain {
         }
         Map parameters = parseCommandLine(args);
         WaitMonitor wm = null;
-        for (Iterator it = parameters.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry entry = (Map.Entry)it.next();
-            logger.fine(entry.getKey() + " : " + entry.getValue());
-        }
         if ((parameters.get(CommandLineOptions.USERNAME) != null) ||
                 (parameters.get(CommandLineOptions.PASSWORD) != null) ||
                 (parameters.get(CommandLineOptions.CONNECTSTRING) != null) ||
