@@ -67,6 +67,7 @@ The JDBC double rejects unexpected API calls instead of silently accepting them.
 This suite protects selected existing behaviour, not overall correctness or
 thread safety. Sampling tests now cover actual elapsed time, zero totals,
 counter resets, refresh and mode changes, background CPU, defensive snapshots,
+filtering all-zero table rows while retaining count-only activity and active CPU,
 partial query failure, class aggregation and long-valued CSV data. A headless
 Swing test verifies event-thread model updates with one retained sample. Process termination on worker failure is now covered by a regression
 test. The legacy Oracle and cipher cases document

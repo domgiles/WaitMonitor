@@ -41,7 +41,7 @@ class ChartSnapshotTest {
             assertTrue(updated.await(3,TimeUnit.SECONDS));
             assertTrue(onEdt.get());
             SwingUtilities.invokeAndWait(()-> {
-                assertEquals(2,model.get().getRowCount());
+                assertEquals(1,model.get().getRowCount());
                 assertEquals("read",model.get().getValueAt(0,0));
             });
         } finally { worker.interrupt(); worker.join(2000); }

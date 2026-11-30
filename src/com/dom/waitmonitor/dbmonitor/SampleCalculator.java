@@ -38,7 +38,7 @@ public final class SampleCalculator {
             long time=baseline || old==null ? 0 : Math.round((counter.time-old.time)/seconds);
             WaitEvent event=new WaitEvent(counter.name,0,0,counter.waitClass);
             event.setDelta(waits,time);
-            events.add(event);
+            if (waits != 0 || time != 0) events.add(event);
             double[] total=totals.computeIfAbsent(counter.waitClass, name -> new double[2]);
             if (!baseline && old!=null) {
                 total[0]+=(counter.waits-old.waits)/seconds;
@@ -50,7 +50,7 @@ public final class SampleCalculator {
         Comparator<WaitEvent> order=Comparator.comparingLong(WaitEvent::getTimeWaited).reversed().thenComparing(WaitEvent::getEvent);
         events.sort(order);
         events=new ArrayList<>(events.subList(0,Math.min(9,events.size())));
-        events.add(cpuEvent);
+        if (cpuEvent.getTimeWaited() != 0) events.add(cpuEvent);
         percentages(events);
         events.sort(order);
         totals.forEach((name,total) -> {
