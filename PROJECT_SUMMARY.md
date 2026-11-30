@@ -22,7 +22,15 @@ The main window provides Record, Key, and Preferences controls. Key opens a colo
 
 Preferences allow a refresh interval of 1–10 seconds, automatic Y-axis rescaling, and selection of foreground-only or combined foreground/background events. The main window starts with a two-second interval, automatic rescaling enabled, and foreground-only monitoring. Preferences notify listeners when changed and are held in memory; they are not saved between runs.
 
-Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. The output has custom headers, including a tab-separated connection-string row; it should not be assumed to be a normalized rectangular CSV, particularly when recording multiple databases.
+Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. Each recording has one header, followed by one row per monitor per sampling interval. Every row starts with the monitor's `DisplayName` and timestamp, then twelve metric values. Names containing commas, quotes or line breaks are CSV-escaped. There is no connection-string preamble or trailing comma.
+
+```csv
+Name,Time,CPU Time,Scheduler,User I/O,System I/O,Concurrency,Application,Commit,Configuration,Administrative,Network,Queuing,Other
+Production DB,20:15:18,18,0,16,0,0,0,2,0,0,1,0,0
+Reporting DB,20:15:18,17,0,16,0,0,0,2,0,0,0,0,0
+```
+
+Existing recordings retain their original format; newly started recordings use this layout.
 
 ## Background lifecycle
 
@@ -42,7 +50,7 @@ interruption alone cannot guarantee cancellation.
 
 Recording writes, stopping and closing share one session owner. Shutdown flushes
 and closes the recording when its worker exits. Detected write failures stop that
-recording and are logged. File naming and the existing CSV layout are unchanged.
+recording and are logged. File naming is unchanged; CSV formatting is handled by `RecordingCsv`.
 
 ## Source structure
 
@@ -62,6 +70,7 @@ All application classes are under `src/com/dom/waitmonitor/`.
 | `dbmonitor/AnalysisThread` | Runnable task for connections, polling, deltas and event aggregation |
 | `concurrent/WorkerGroup` | Explicit task startup, cancellation and bounded shutdown |
 | `RecordingSession` | Serialized recording writes and writer ownership |
+| `RecordingCsv` | One CSV header and escaped, named, timestamped sample rows |
 | `dbmonitor/WaitEvent`, `dbmonitor/WaitEventComparator` | Event data and ranking |
 | `dbmonitor/WaitEventsTestHarness` | Standalone monitoring test harness |
 | `jaxb/` | Generated XML-binding classes, including `WaitMonitor`, `MonitoredDatabase` and `ObjectFactory` |
@@ -81,7 +90,7 @@ All application classes are under `src/com/dom/waitmonitor/`.
 -h, --help            Display help
 ```
 
-Supplying any of `-u`, `-p`, `-cs` or `-cf` selects a single database built from command-line arguments instead of loading the XML file. Supply the username, password and connect string together for a direct connection. `-d` alone does not select this mode.
+Supplying any of `-u`, `-p`, `-cs` or `-cf` selects a single database built from command-line arguments instead of loading the XML file. Supply the username, password and connect string together for a direct connection. Use `-d` to choose the monitor name; if omitted in this mode, the connection string is used as its name. A supplied blank name is rejected. `-d` alone does not select this mode.
 
 ### XML configuration
 
@@ -100,7 +109,7 @@ The schema is `resources/schema/WaitMonitor.xsd`. The root uses the namespace `h
 </WaitMonitor>
 ```
 
-Replace the example credentials before connecting. Each database requires `Username`, `Password` and `ConnectString`. Optional elements are `DisplayName`, `Position`, `Comment` and `CredentialsLocation`. The schema accepts these optional fields; that alone does not imply each affects the UI.
+Replace the example credentials before connecting. Each database requires `Username`, `Password`, `ConnectString` and `DisplayName`. The schema rejects missing, empty or whitespace-only display names. `DisplayNameType` derives from `xsd:token`, so XML whitespace is collapsed before checking its minimum length of one character. Optional elements are `Position`, `Comment` and `CredentialsLocation`. The schema accepts these optional fields; that alone does not imply each affects the UI.
 
 On loading a valid file, plaintext passwords are converted to `enc(...)` values and the configuration file is rewritten. The file must therefore be writable when conversion is needed. An `enc(...)` value must contain actual application-generated ciphertext, not an arbitrary placeholder.
 

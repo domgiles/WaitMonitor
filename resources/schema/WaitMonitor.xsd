@@ -3,6 +3,11 @@
             xmlns="http://www.dominicgiles.com/waitmonitor"
             targetNamespace="http://www.dominicgiles.com/waitmonitor"
             elementFormDefault="qualified">
+  <xsd:simpleType name="DisplayNameType">
+    <xsd:restriction base="xsd:token">
+      <xsd:minLength value="1"/>
+    </xsd:restriction>
+  </xsd:simpleType>
   <xsd:element name="WaitMonitor">
     <xsd:annotation>
       <xsd:documentation>
@@ -20,7 +25,7 @@
     <xsd:complexType>
       <xsd:all>
         <xsd:element name="ConnectString" type="xsd:string"/>
-        <xsd:element name="DisplayName" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="DisplayName" type="DisplayNameType"/>
         <xsd:element name="Username" type="xsd:string"/>
         <xsd:element name="Password" type="xsd:string"/>
         <xsd:element name="Position" type="xsd:string" minOccurs="0"/>

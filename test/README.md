@@ -42,7 +42,8 @@ print misleading application errors. Unexpected exceptions still fail the tests.
 - Preference updates, time units and listener notification.
 - CLI defaults, explicit connection arguments and rejected malformed arguments.
 - A fixed legacy encrypted-password compatibility fixture and idempotent conversion.
-- Schema-validated multi-database configuration, automatic password conversion,
+- Required nonblank XML display names, programmatic startup name validation,
+  and schema-validated multi-database configuration with automatic password conversion,
   reload without rewriting, invalid namespace and missing required fields.
 - Sequential polling with synthetic JDBC responses: rates, CPU percentages,
   top-nine-plus-CPU selection, foreground/combined SQL, legacy Oracle selection,
@@ -73,7 +74,9 @@ Worker tests cover failure containment, active/invalid connection cleanup,
 interruption during connection establishment, explicit one-shot startup, stopping
 all workers, bounded waits, worker names, and late connection cleanup. Recording
 tests cover flush/close, restart after stopping, failed writes and concurrent
-close. Expected worker failure diagnostics are captured rather than printed.
+close. CSV tests cover one header, named and timestamped rows for multiple
+monitors and intervals, fourteen columns, escaping, and no trailing comma.
+Expected worker failure diagnostics are captured rather than printed.
 Real Oracle integration, graphical window-disposal integration, real driver
 timeouts, and cross-thread sample publication still need additional tests.
 

@@ -57,6 +57,7 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
     public WaitMonitorFrame(WaitMonitor waitMonitor, SplashWindow splash) {
         this.waitMonitor = waitMonitor;
         try {
+            WaitMonitorFactory.validateDisplayNames(waitMonitor);
             initSources();
             jbInit();
             displayCharts();
@@ -183,9 +184,12 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
             while (!Thread.currentThread().isInterrupted()) {
                 try {
                     recording.write(writer -> {
-                        writer.print(DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis())) + ", ");
-                        for (JPanel chart : chartList) {
-                            if (chart instanceof WaitChart) writer.println(" " + ((WaitChart) chart).getFormattedResults());
+                        String timestamp = DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis()));
+                        for (JPanel panel : chartList) {
+                            if (panel instanceof WaitChart) {
+                                WaitChart chart = (WaitChart) panel;
+                                RecordingCsv.writeSample(writer, chart.getDisplayName(), timestamp, chart.getRecordingValues());
+                            }
                         }
                     });
                 } catch (IOException e) {
@@ -234,19 +238,7 @@ public class WaitMonitorFrame extends JFrame implements Runnable, PreferenceList
                 logger.fine("Creating output file " + fileName + ".csv");
                 synchronized (recording) {
                     recording.start(monitorFile.toPath());
-                    recording.write(writer -> {
-                        for (JPanel chart : chartList) {
-                            if (chart instanceof WaitChart) writer.print(((WaitChart) chart).getConnectString() + "\t");
-                        }
-                        writer.println();
-                        writer.print("Time  ");
-                        for (JPanel chart : chartList) {
-                            if (chart instanceof WaitChart) {
-                                writer.print("CPU Time, Scheduler, User I/O, System I/O, Concurrency, Application, Commit, Configuration, Administrative, Network, Queuing, Other");
-                            }
-                        }
-                        writer.println();
-                    });
+                    recording.write(RecordingCsv::writeHeader);
                 }
                 JOptionPane.showMessageDialog(this, "Recording data into file " + fileName + ".csv.\nPressing the record button again will halt the recording", "Recording",
                         JOptionPane.INFORMATION_MESSAGE, imageBigRecord);

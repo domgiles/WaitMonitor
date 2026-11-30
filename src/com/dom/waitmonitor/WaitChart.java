@@ -26,6 +26,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
 
     private AbstractTableModel waitEventsModel = null;
     private AnalysisThread analysisThread = null;
+    private String displayName;
     private int oldCPUCount = 0;
     private Chart chart = null;
     private final Color greenColor = new Color(4, 203, 0);
@@ -59,6 +60,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
         logger.fine("Wait Chart Started");
         try {
             analysisThread = at;
+            this.displayName = displayName;
             preferences = pref;
 
             connectStringLabel.setText(at.getShortConnectString());
@@ -258,20 +260,16 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     }
     //
 
-    public String getFormattedResults() {
-        StringBuilder result = new StringBuilder();
-        if (analysisThread != null) {
-            Map<String, WaitEvent> map = analysisThread.getWaitEventClasses();
-            Integer[] i = convertWaits(map);
-            for (Integer val : i) {
-                result.append(val).append(", ");
-            }
-        }
-        return result.toString();
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public Integer[] getRecordingValues() {
+        return convertWaits(analysisThread == null ? null : analysisThread.getWaitEventClasses());
     }
 
     private Integer[] convertWaits(Map<String, WaitEvent> map) {
-        Integer[] result = new Integer[12];
+        Integer[] result = new Integer[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         if (map != null) {
             result[0] = (map.get("CPU Time") != null) ? (int) map.get("CPU Time").getTimeWaited() : 0;
             result[1] = (map.get("Scheduler") != null) ? (int) map.get("Scheduler").getTimeWaited() : 0;

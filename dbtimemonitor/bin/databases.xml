@@ -7,6 +7,7 @@
 <!-- -->
   <MonitoredDatabase>
     <ConnectString>//sunserver1/orcl</ConnectString>
+        <DisplayName>Oracle Database</DisplayName>
     <Comment>Test ERP System</Comment>
     <Username>system</Username>
     <Password>enc(D9OycfUQKqA=)</Password>

@@ -68,6 +68,17 @@ public class WaitMonitorFactory {
 
     }
 
+    public static void validateDisplayNames(WaitMonitor configuration) {
+        int index = 0;
+        for (MonitoredDatabase database : configuration.getMonitoredDatabase()) {
+            index++;
+            String name = database.getDisplayName();
+            if (name == null || name.trim().isEmpty()) {
+                throw new IllegalArgumentException("DisplayName is required and must not be blank for monitor " + index);
+            }
+        }
+    }
+
     public static boolean encryptPasswords(WaitMonitor waitMonitor) throws Exception {
 
         boolean passwordChanged = false;

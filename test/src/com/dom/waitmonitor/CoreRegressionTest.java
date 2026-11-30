@@ -5,6 +5,8 @@ import com.dom.waitmonitor.dbmonitor.WaitEventComparator;
 import com.dom.waitmonitor.jaxb.MonitoredDatabase;
 import com.dom.waitmonitor.jaxb.WaitMonitor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -134,6 +136,7 @@ class CoreRegressionTest {
         assertEquals(2, loaded.getMonitoredDatabase().size());
         assertEquals("//host/one", loaded.getMonitoredDatabase().get(0).getConnectString());
         assertEquals("wallet.zip", loaded.getMonitoredDatabase().get(0).getCredentialsLocation());
+        assertEquals("Monitor one", loaded.getMonitoredDatabase().get(0).getDisplayName());
         assertFalse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).contains("dummy-plain"));
         byte[] saved = Files.readAllBytes(file);
         WaitMonitor reloaded = factory.getCPUMonitorFactory(file.toFile());
@@ -143,7 +146,8 @@ class CoreRegressionTest {
 
     private String database(String service) {
         return "<MonitoredDatabase><Username>monitor</Username><Password>dummy-plain</Password>"
-                + "<ConnectString>//host/" + service + "</ConnectString><CredentialsLocation>wallet.zip</CredentialsLocation></MonitoredDatabase>";
+                + "<DisplayName>Monitor " + service + "</DisplayName><ConnectString>//host/" + service
+                + "</ConnectString><CredentialsLocation>wallet.zip</CredentialsLocation></MonitoredDatabase>";
     }
 
     @Test void wrongNamespaceIsRejectedWithoutChangingFile() throws Exception {
@@ -155,7 +159,30 @@ class CoreRegressionTest {
 
     @Test void missingRequiredDatabaseFieldIsRejected() throws Exception {
         Path file = xml("<WaitMonitor xmlns='http://www.dominicgiles.com/waitmonitor'><MonitoredDatabase>"
-                + "<Username>monitor</Username><ConnectString>//host/service</ConnectString></MonitoredDatabase></WaitMonitor>");
+                + "<DisplayName>Test DB</DisplayName><Username>monitor</Username><ConnectString>//host/service</ConnectString></MonitoredDatabase></WaitMonitor>");
         assertThrows(Exception.class, () -> new WaitMonitorFactory().getCPUMonitorFactory(file.toFile()));
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"", "<DisplayName/>", "<DisplayName> </DisplayName>", "<DisplayName>\t\n </DisplayName>"})
+    void missingOrBlankDisplayNameIsRejectedWithoutRewritingXml(String displayName) throws Exception {
+        Path file = xml("<WaitMonitor xmlns='http://www.dominicgiles.com/waitmonitor'>"
+                + database("one").replace("<DisplayName>Monitor one</DisplayName>", displayName) + "</WaitMonitor>");
+        byte[] before = Files.readAllBytes(file);
+        assertThrows(Exception.class, () -> new WaitMonitorFactory().getCPUMonitorFactory(file.toFile()));
+        assertArrayEquals(before, Files.readAllBytes(file));
+    }
+
+    @Test void programmaticConfigurationRequiresDisplayNamesBeforeStartup() {
+        WaitMonitor configuration = new WaitMonitor();
+        MonitoredDatabase database = new MonitoredDatabase();
+        configuration.getMonitoredDatabase().add(database);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> WaitMonitorFactory.validateDisplayNames(configuration));
+        assertTrue(error.getMessage().contains("DisplayName"));
+        database.setDisplayName(" ");
+        assertThrows(IllegalArgumentException.class, () -> WaitMonitorFactory.validateDisplayNames(configuration));
+        database.setDisplayName("Production");
+        assertDoesNotThrow(() -> WaitMonitorFactory.validateDisplayNames(configuration));
+    }
+
 }
