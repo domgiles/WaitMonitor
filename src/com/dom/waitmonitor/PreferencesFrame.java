@@ -21,7 +21,7 @@ public class PreferencesFrame extends JDialog {
 
     private final JCheckBox rescaleIOChartsCheckBox = new JCheckBox();
     private Preference preferences = new Preference(5, true, Preference.EventTypes.ForegroundOnly);
-    private final JComboBox monitoredEventsType = new JComboBox();
+    private final JComboBox<Preference.EventTypes> monitoredEventsType = new JComboBox<>();
     private JSpinner refreshRateSpinner = new JSpinner(new SpinnerNumberModel(preferences.getRefreshRate() / 1000, 1, 10, 1));
     private final JLabel jLabel2 = new JLabel();
 

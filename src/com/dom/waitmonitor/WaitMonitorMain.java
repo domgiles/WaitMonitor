@@ -22,6 +22,7 @@ import java.util.logging.Logger;
 import javax.swing.JFrame;
 
 import org.apache.commons.cli.*;
+import org.apache.commons.cli.help.HelpFormatter;
 
 
 public class WaitMonitorMain {
@@ -154,8 +155,7 @@ public class WaitMonitorMain {
             ErrorReporter.setDebug(cl.hasOption("debug"));
 
             if (cl.hasOption("h")) {
-                HelpFormatter formatter = new HelpFormatter();
-                formatter.printHelp("parameters:", options);
+                printHelp(options);
                 System.exit(0);
             } else {
 
@@ -184,10 +184,15 @@ public class WaitMonitorMain {
             return commandLineParameters;
         } catch (ParseException e) {
             System.out.println("ERROR : " + e.getMessage());
-            HelpFormatter formatter = new HelpFormatter();
-            formatter.printHelp("parameters:", options);
+            printHelp(options);
             throw new IllegalArgumentException("Invalid command-line arguments",e);
         }
+    }
+
+    private static void printHelp(Options options) throws java.io.IOException {
+        HelpFormatter formatter = HelpFormatter.builder().setShowSince(false).get();
+        formatter.setSyntaxPrefix("usage:");
+        formatter.printHelp("parameters:", null, options, null, false);
     }
 
     public static Options getOptions() {

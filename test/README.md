@@ -160,10 +160,11 @@ They verify nonzero exit status and absence of splash/HeadlessException errors.
 6. Use typed collections and comparators, narrow exception contracts and
    try-with-resources. Remove unused members and obsolete comments after behaviour
    is protected. Separate cleanup from broad formatting changes.
-7. Pin Java, JDBC and dependency versions. Review compiler warnings, including
-   deprecated Commons CLI APIs, unchecked collections and the removable
-   SecurityManager call. Do not enable warnings-as-errors until the legacy
-   warnings have been triaged. Fix build/manifest paths separately from refactors.
+7. Dependency versions and JAXB tooling are pinned. The deprecated Commons CLI
+   formatter, raw preferences dropdown/comparator and obsolete SecurityManager
+   branch have been replaced. Production deprecation/unchecked lint is clean.
+   Choosing a supported Java baseline and versioned SwingBench artifact remains
+   separate work.
 8. Evaluate records, Duration and newer concurrency APIs only after choosing the
    minimum supported Java version. Virtual threads are optional; they do not fix
    shared-state races, lifecycle ownership or driver timeout behaviour.
