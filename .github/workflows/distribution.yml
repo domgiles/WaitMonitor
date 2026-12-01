@@ -32,10 +32,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes ant
 
+      - name: Check SwingBench read access is configured
+        env:
+          SWINGBENCH_READ_TOKEN: ${{ secrets.SWINGBENCH_READ_TOKEN }}
+        run: |
+          if [ -z "$SWINGBENCH_READ_TOKEN" ]; then
+            echo "::error::Add the SWINGBENCH_READ_TOKEN Actions secret with read-only Contents access to domgiles/swingbench."
+            exit 1
+          fi
+
       - name: Check out pinned SwingBench utilities
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: domgiles/swingbench
+          token: ${{ secrets.SWINGBENCH_READ_TOKEN }}
           ref: ${{ env.SWINGBENCH_COMMIT }}
           path: .build/swingbench
           persist-credentials: false

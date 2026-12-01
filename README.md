@@ -187,10 +187,17 @@ example configuration, this README and screenshots. `BUILD-INFO.json` records th
 application and SwingBench revisions. Local `databases.xml`, recordings and logs
 are excluded. Copy the example configuration after extracting the ZIP.
 
-CI uses Java 17, compiles the required utilities from a pinned public SwingBench
+CI uses Java 17, compiles the required utilities from a pinned SwingBench
 revision, runs the regression tests and packaging checks, and builds in a clean
-staging directory. The workflow uses read-only repository permissions and needs
-no additional secrets.
+staging directory. The workflow uses read-only repository permissions.
+
+SwingBench is private, so a repository administrator must add an Actions secret
+named `SWINGBENCH_READ_TOKEN` to **this repository** before the hosted build can
+succeed. Use a fine-grained personal access token restricted to
+`domgiles/swingbench`, with **Contents: Read-only** permission. No repository write
+permission is needed. Store the token under **Settings > Secrets and variables >
+Actions**, never in a workflow or source file. Pull requests from forks cannot use
+this secret; their builds stop at the dependency access check.
 
 ## Build from source
 
