@@ -13,9 +13,9 @@ import javax.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
 
 /**
  * <p>Java class for anonymous complex type.
- * 
+ *
  * <p>The following schema fragment specifies the expected content contained within this class.
- * 
+ *
  * <pre>
  * &lt;complexType&gt;
  *   &lt;complexContent&gt;
@@ -27,14 +27,15 @@ import javax.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
  *         &lt;element name="Password" type="{http://www.w3.org/2001/XMLSchema}string"/&gt;
  *         &lt;element name="Position" type="{http://www.w3.org/2001/XMLSchema}string" minOccurs="0"/&gt;
  *         &lt;element name="Comment" type="{http://www.w3.org/2001/XMLSchema}string" minOccurs="0"/&gt;
+ *         &lt;element name="ActiveSessionHistory" type="{http://www.dominicgiles.com/waitmonitor}ActiveSessionHistoryType" minOccurs="0"/&gt;
  *         &lt;element name="CredentialsLocation" type="{http://www.w3.org/2001/XMLSchema}string" minOccurs="0"/&gt;
  *       &lt;/all&gt;
  *     &lt;/restriction&gt;
  *   &lt;/complexContent&gt;
  * &lt;/complexType&gt;
  * </pre>
- * 
- * 
+ *
+ *
  */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "", propOrder = {
@@ -57,16 +58,18 @@ public class MonitoredDatabase {
     protected String position;
     @XmlElement(name = "Comment")
     protected String comment;
+    @XmlElement(name = "ActiveSessionHistory")
+    protected ActiveSessionHistoryType activeSessionHistory;
     @XmlElement(name = "CredentialsLocation")
     protected String credentialsLocation;
 
     /**
      * Gets the value of the connectString property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getConnectString() {
         return connectString;
@@ -74,11 +77,11 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the connectString property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setConnectString(String value) {
         this.connectString = value;
@@ -86,11 +89,11 @@ public class MonitoredDatabase {
 
     /**
      * Gets the value of the displayName property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getDisplayName() {
         return displayName;
@@ -98,11 +101,11 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the displayName property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setDisplayName(String value) {
         this.displayName = value;
@@ -110,11 +113,11 @@ public class MonitoredDatabase {
 
     /**
      * Gets the value of the username property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getUsername() {
         return username;
@@ -122,11 +125,11 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the username property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setUsername(String value) {
         this.username = value;
@@ -134,11 +137,11 @@ public class MonitoredDatabase {
 
     /**
      * Gets the value of the password property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getPassword() {
         return password;
@@ -146,11 +149,11 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the password property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setPassword(String value) {
         this.password = value;
@@ -158,11 +161,11 @@ public class MonitoredDatabase {
 
     /**
      * Gets the value of the position property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getPosition() {
         return position;
@@ -170,11 +173,11 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the position property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setPosition(String value) {
         this.position = value;
@@ -182,11 +185,11 @@ public class MonitoredDatabase {
 
     /**
      * Gets the value of the comment property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getComment() {
         return comment;
@@ -194,23 +197,47 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the comment property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setComment(String value) {
         this.comment = value;
     }
 
     /**
+     * Gets the value of the activeSessionHistory property.
+     *
+     * @return
+     *     possible object is
+     *     {@link ActiveSessionHistoryType }
+     *
+     */
+    public ActiveSessionHistoryType getActiveSessionHistory() {
+        return activeSessionHistory;
+    }
+
+    /**
+     * Sets the value of the activeSessionHistory property.
+     *
+     * @param value
+     *     allowed object is
+     *     {@link ActiveSessionHistoryType }
+     *
+     */
+    public void setActiveSessionHistory(ActiveSessionHistoryType value) {
+        this.activeSessionHistory = value;
+    }
+
+    /**
      * Gets the value of the credentialsLocation property.
-     * 
+     *
      * @return
      *     possible object is
      *     {@link String }
-     *     
+     *
      */
     public String getCredentialsLocation() {
         return credentialsLocation;
@@ -218,11 +245,11 @@ public class MonitoredDatabase {
 
     /**
      * Sets the value of the credentialsLocation property.
-     * 
+     *
      * @param value
      *     allowed object is
      *     {@link String }
-     *     
+     *
      */
     public void setCredentialsLocation(String value) {
         this.credentialsLocation = value;

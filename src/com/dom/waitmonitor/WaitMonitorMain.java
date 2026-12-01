@@ -7,6 +7,7 @@ import com.dom.waitmonitor.jaxb.WaitMonitor;
 
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 
@@ -36,7 +37,8 @@ public class WaitMonitorMain {
         PASSWORD,
         CONNECTSTRING,
         DISPLAYNAME,
-        CREDENTIALS_FILE;
+        CREDENTIALS_FILE,
+        ENABLE_ASH;
 
     }
 
@@ -45,7 +47,7 @@ public class WaitMonitorMain {
     public WaitMonitorMain(String[] args) throws Exception {
 
         logger.finest("Starting Run");
-        Map parameters = parseCommandLine(args);
+        Map<CommandLineOptions,Object> parameters = parseCommandLine(args);
         WaitMonitor wm = null;
         if ((parameters.get(CommandLineOptions.USERNAME) != null) ||
                 (parameters.get(CommandLineOptions.PASSWORD) != null) ||
@@ -81,10 +83,30 @@ public class WaitMonitorMain {
         logger.fine("Number of databases to monitor = " + numberOfCharts);
 
         final WaitMonitor configuration = wm;
-        SwingStartup.run(() -> showApplication(configuration));
+        AshConsent consent=new AshConsent(java.nio.file.Paths.get(System.getProperty("waitmonitor.state.dir",
+                System.getProperty("user.home")+File.separator+".waitmonitor"),"ash-consents.properties"));
+        String target=(String)parameters.get(CommandLineOptions.ENABLE_ASH);
+        MonitoredDatabase confirmed=target==null ? null : AshConsent.target(configuration,target);
+        if(confirmed!=null) {
+            String warning="Active Session History uses Oracle Diagnostics Pack, a licensed option.\n"
+                    +"Confirm that you are entitled to use it for monitor '"+target+"'.\n"
+                    +"This acknowledgement will be remembered for this endpoint and database.\nProceed?";
+            java.io.Console console=System.console();
+            if(console!=null) {
+                if(!"yes".equalsIgnoreCase(console.readLine("%s [type yes]: ",warning)))
+                    throw new ConfigurationException("ASH acknowledgement declined; no ASH access was enabled.");
+            } else {
+                final boolean[] accepted={false};
+                SwingStartup.run(()->accepted[0]=javax.swing.JOptionPane.showConfirmDialog(null,warning,
+                    "Oracle Diagnostics Pack acknowledgement",javax.swing.JOptionPane.YES_NO_OPTION,
+                    javax.swing.JOptionPane.WARNING_MESSAGE)==javax.swing.JOptionPane.YES_OPTION);
+                if(!accepted[0]) throw new ConfigurationException("ASH acknowledgement declined; no ASH access was enabled.");
+            }
+        }
+        SwingStartup.run(() -> showApplication(configuration,consent,confirmed));
     }
 
-    private void showApplication(WaitMonitor wm) throws Exception {
+    private void showApplication(WaitMonitor wm,AshConsent consent,MonitoredDatabase confirmed) throws Exception {
         int numberOfCharts = wm.getMonitoredDatabase().size();
         setMyLookAndFeel();
         SplashWindow splashFrame = null;
@@ -96,11 +118,13 @@ public class WaitMonitorMain {
             logger.log(Level.SEVERE, "Splash image not found");
         }
 
-        WaitMonitorFrame wmf = new WaitMonitorFrame(wm, splashFrame);
+        WaitMonitorFrame wmf = new WaitMonitorFrame(wm, splashFrame,consent,confirmed);
         try {
             Runtime.getRuntime().addShutdownHook(new Thread(wmf::shutdownMonitoring, "waitmonitor-shutdown-hook"));
             if (splashFrame != null) wmf.addConnectionListener(splashFrame);
-            wmf.setSize(950, (numberOfCharts * 167) + 65);
+            // Include the actual toolbar, headings and platform window decorations.
+            wmf.pack();
+            wmf.setSize(950,wmf.getHeight());
             wmf.setTitle(wm.getTitle());
             wmf.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             wmf.startMonitoring();
@@ -128,7 +152,10 @@ public class WaitMonitorMain {
 
     public static void centerAndShow(Window aWindow) {
         //aWindow.pack();
-        Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+        Rectangle screenBounds=aWindow.getGraphicsConfiguration().getBounds();
+        java.awt.Insets screenInsets=Toolkit.getDefaultToolkit().getScreenInsets(aWindow.getGraphicsConfiguration());
+        Dimension screen=new Dimension(screenBounds.width-screenInsets.left-screenInsets.right,
+                screenBounds.height-screenInsets.top-screenInsets.bottom);
         Dimension window = aWindow.getSize();
         if (window.height > screen.height) {
             window.height = screen.height;
@@ -136,8 +163,9 @@ public class WaitMonitorMain {
         if (window.width > screen.width) {
             window.width = screen.width;
         }
-        int xCoord = (screen.width / 2 - window.width / 2);
-        int yCoord = (screen.height / 2 - window.height / 2);
+        aWindow.setSize(window);
+        int xCoord = screenBounds.x+screenInsets.left+(screen.width / 2 - window.width / 2);
+        int yCoord = screenBounds.y+screenInsets.top+(screen.height / 2 - window.height / 2);
         aWindow.setLocation(xCoord, yCoord);
         aWindow.setVisible(true);
     }
@@ -184,6 +212,7 @@ public class WaitMonitorMain {
                 if (cl.hasOption("d")) {
                     commandLineParameters.put(CommandLineOptions.DISPLAYNAME, cl.getOptionValue("d"));
                 }
+                if (cl.hasOption("enable-ash")) commandLineParameters.put(CommandLineOptions.ENABLE_ASH,cl.getOptionValue("enable-ash"));
                 if (cl.hasOption("cf")) {
                     commandLineParameters.put(CommandLineOptions.CREDENTIALS_FILE, cl.getOptionValue("cf"));
                 }
@@ -221,6 +250,9 @@ public class WaitMonitorMain {
         Option option100 = new Option("h", "print this message");
         option100.setLongOpt("help");
         Option option20 = new Option("debug", "include diagnostic details and exception stack traces");
+        Option ash=new Option(null,"enable-ash",true,"enable licensed ASH for one exact DisplayName; asks for acknowledgement and remembers database identity");
+        ash.setArgName("DisplayName");
+        options.addOption(ash);
         options.addOption(option4);
         options.addOption(option5);
         options.addOption(option6);

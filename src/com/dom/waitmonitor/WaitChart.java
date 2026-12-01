@@ -53,13 +53,6 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     }
 
 
-    @Override
-    public void paintComponent(Graphics g) {
-        super.paintComponent(g); // paints everything else
-        g.setColor(new Color(146, 146, 146, 125));
-        g.drawLine(0, this.getHeight() - 1, this.getWidth(), this.getHeight() - 1);
-    }
-
     public WaitChart(AnalysisThread at, String displayName, Preference pref) {
 
         logger.fine("Wait Chart Started");

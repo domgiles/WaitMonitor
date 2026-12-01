@@ -22,6 +22,7 @@ public final class ErrorReporter {
     public static String describe(Throwable failure) {
         Throwable current=failure;
         for(int depth=0; depth<16 && current!=null; depth++,current=current.getCause()) {
+            if(current instanceof com.dom.waitmonitor.ash.AshAccess.AcknowledgementRequired) return current.getMessage();
             if(current instanceof ConfigurationException) return current.getMessage();
             if(current instanceof SQLException) {
                 SQLException sql=(SQLException)current;
