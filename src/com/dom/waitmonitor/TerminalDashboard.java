@@ -62,9 +62,9 @@ final class TerminalDashboard {
         workers.add("waitmonitor-terminal-recording",recorder);
     }
     void run() throws Exception {
-        try(TerminalLogging log=new TerminalLogging()) {
+        try(TerminalState state=TerminalState.capture();TerminalLogging log=new TerminalLogging()) {
             try(TuiRunner tui=TuiRunner.create(TuiConfig.builder().tickRate(Duration.ofMillis(250)).build())) {
-                Thread hook=new Thread(()->{ recorder.close(); workers.close(); tui.close(); },"waitmonitor-terminal-shutdown");
+                Thread hook=new Thread(()->{ recorder.close(); workers.close(); tui.close(); state.close(); },"waitmonitor-terminal-shutdown");
                 Runtime.getRuntime().addShutdownHook(hook);
                 try {
                     notice="Log: "+log.path;

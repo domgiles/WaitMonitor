@@ -57,7 +57,7 @@ try:
         if ended:
             assert os.waitstatus_to_exitcode(status) == 0, status
             restored = termios.tcgetattr(master)
-            assert restored[:4] == original[:4], 'Terminal mode flags were not restored'
+            assert restored[:6] == original[:6], f'Terminal flags/speeds were not restored: {original[:6]!r} -> {restored[:6]!r}'
             for key in (termios.VINTR, termios.VEOF, termios.VERASE, termios.VKILL, termios.VMIN, termios.VTIME):
                 assert restored[6][key] == original[6][key], f'Terminal editing key {key} was not restored'
             print('PASS: terminal input, database/view switching, resize and clean exit with restored terminal modes and editing keys')
