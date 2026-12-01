@@ -129,6 +129,7 @@ public class WaitMonitorMain {
             wmf.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             wmf.startMonitoring();
             centerAndShow(wmf);
+            wmf.exitApplicationOnClose();
         } catch (Exception e) {
             wmf.dispose();
             throw e;

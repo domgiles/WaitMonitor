@@ -50,6 +50,10 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
     private AshConsent ashConsent;
     private MonitoredDatabase ashConfirmed;
     private volatile boolean shutdownRequested;
+    private Runnable exitAfterShutdown=()->{};
+
+    /** Only the standalone entry point owns JVM termination; embedded frames still just dispose. */
+    void exitApplicationOnClose() { exitAfterShutdown=()->System.exit(0); }
     private final List<Window> auxiliaryWindows = new ArrayList<>();
     private transient List<ConnectionListener> connectionListeners = new ArrayList<ConnectionListener>();
     private transient Preference preferences = new Preference(2, true, Preference.EventTypes.ForegroundOnly);
@@ -119,7 +123,7 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
             if (!shutdownRequested) {
                 shutdownRequested = true;
                 workers.requestStop();
-                Thread shutdown = new Thread(this::shutdownMonitoring, "waitmonitor-shutdown");
+                Thread shutdown = new Thread(new ApplicationShutdown(this::shutdownMonitoring,exitAfterShutdown), "waitmonitor-shutdown");
                 shutdown.setDaemon(false);
                 shutdown.start();
             }
