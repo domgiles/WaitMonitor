@@ -1,3 +1,39 @@
-# Project exclude paths
+# Build output and local tool caches
 /classes/
+/out/
 /.build/
+/jar/
+/test/output/
+__pycache__/
+*.pyc
+
+# Generated runtime distribution (keep launch scripts and source examples)
+/dbtimemonitor/lib/
+/dbtimemonitor/log/
+/dbtimemonitor/bin/databases*.xml
+
+# Local database configuration and monitoring recordings
+/databases.xml
+waits*.csv
+
+# Logs, including rotated logs
+*.log
+*.log.*
+
+# Release/export archives and credential ZIPs
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+
+# IDE and local workspace state
+.idea/
+*.iml
+/.data/
+
+# Operating-system metadata
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
