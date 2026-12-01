@@ -1,0 +1,82 @@
+name: Build distribution
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SWING_CLASSES: ${{ github.workspace }}/.build/swing-classes
+      SWINGBENCH_COMMIT: 5451c6e97c6c901cfc53d99539532a7bdd8c0792
+    steps:
+      - name: Check out Database Time Monitor
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Ant
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ant
+
+      - name: Check out pinned SwingBench utilities
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: domgiles/swingbench
+          ref: ${{ env.SWINGBENCH_COMMIT }}
+          path: .build/swingbench
+          persist-credentials: false
+
+      - name: Compile SwingBench utilities
+        run: ant compile-swingbench -Dswing.source.dir=.build/swingbench/src -Dswing.classes="$SWING_CLASSES"
+
+      - name: Run unit tests and compilation checks
+        run: ant -f test/build.xml clean test lint -Dswing.classes="$SWING_CLASSES"
+
+      - name: Verify ZIP layout and private-file exclusions
+        run: python3 -m unittest discover -s test -p test_package_distribution.py
+
+      - name: Verify packaged launchers and dependencies
+        run: python3 test/package-smoke.py --ant ant --swing-classes "$SWING_CLASSES"
+
+      - name: Deploy into a clean staging directory
+        run: ant deploy -Dswing.classes="$SWING_CLASSES" -Ddistribution=.build/distribution/dbtimemonitor
+
+      - name: Create dated ZIP
+        id: package
+        run: |
+          archive=$(python3 build-support/package-distribution.py \
+            --distribution .build/distribution/dbtimemonitor \
+            --output .build/artifacts \
+            --commit "$GITHUB_SHA" --swingbench-commit "$SWINGBENCH_COMMIT")
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Upload distribution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ steps.package.outputs.archive }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-results
+          path: test/output/reports/
+          if-no-files-found: ignore
+          retention-days: 7

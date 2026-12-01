@@ -170,6 +170,28 @@ check the service name, network access, account status and monitoring privileges
 If Sessions reports that Diagnostics Pack access is disabled, consult your DBA;
 the application does not enable it automatically.
 
+## Automated builds
+
+Each push and pull request runs the **Build distribution** GitHub Actions workflow.
+You can also start it manually from the repository's **Actions** tab. After a
+successful run, open its **Artifacts** section and download the distribution ZIP.
+
+Archives follow the existing naming convention, such as `dbtimemonitor01122026.zip`
+(product name plus UTC date in `DDMMYYYY` format). Builds made on the same day
+have the same filename but belong to separate workflow runs. Artifacts are kept
+for 30 days; they are build downloads, rather than permanent GitHub Releases.
+GitHub requires you to sign in to download Actions artifacts.
+
+Each ZIP contains a `dbtimemonitor` directory with the launchers, runtime libraries,
+example configuration, this README and screenshots. `BUILD-INFO.json` records the
+application and SwingBench revisions. Local `databases.xml`, recordings and logs
+are excluded. Copy the example configuration after extracting the ZIP.
+
+CI uses Java 17, compiles the required utilities from a pinned public SwingBench
+revision, runs the regression tests and packaging checks, and builds in a clean
+staging directory. The workflow uses read-only repository permissions and needs
+no additional secrets.
+
 ## Build from source
 
 Source builds require a JDK supporting Java 17, Ant, the repository's runtime

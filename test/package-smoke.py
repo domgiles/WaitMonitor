@@ -11,6 +11,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--libs", type=Path, default=ROOT / "lib")
+parser.add_argument("--ant", default=str(ROOT / "ant/bin/ant"))
+parser.add_argument("--swing-classes", type=Path, default=ROOT.parent / "swingbench/out/production/swingbench")
 options = parser.parse_args()
 
 
@@ -27,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
     classes, jars, distribution = work / "classes", work / "jar", work / "distribution with spaces"
     classes.mkdir()
     jars.mkdir()
-    run([str(ROOT / "ant/bin/ant"), "deploy", f"-Doutput.dir={classes}",
+    run([options.ant, "deploy", f"-Dswing.classes={options.swing_classes.resolve()}", f"-Doutput.dir={classes}",
          f"-Djar.dir={jars}", f"-Ddistribution={distribution}", f"-Dlibs={options.libs.resolve()}",
          f"-Dbuild.number.file={work / 'build.properties'}"], ROOT)
     jar = jars / "waitmonitor.jar"

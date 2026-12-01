@@ -105,6 +105,16 @@
         </delete>
     </target>
 
+    <target name="compile-swingbench" description="Compile the required utilities from a pinned SwingBench source checkout">
+        <fail unless="swing.source.dir" message="Set -Dswing.source.dir to the SwingBench src directory"/>
+        <mkdir dir="${swing.classes}"/>
+        <javac srcdir="${swing.source.dir}" destdir="${swing.classes}" release="${javac.release}"
+               encoding="UTF-8" includeantruntime="false"
+               includes="com/dom/util/Constants.java,com/dom/util/OracleUtilities.java,com/dom/util/graphs/Chart.java,com/dom/util/graphs/GradientLabel.java,com/dom/util/layoutmanagers/VerticalFlowLayout.java">
+            <classpath><fileset dir="${libs}" includes="*.jar"/></classpath>
+        </javac>
+    </target>
+
     <target name="compile" depends="init" description="compile the source ">
         <javac srcdir="${source.dir}" destdir="${output.dir}" release="${javac.release}" debug="${javac.debug}" encoding="UTF-8" includeantruntime="false">
             <classpath refid="classpath"/>
