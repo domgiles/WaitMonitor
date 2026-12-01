@@ -10,7 +10,7 @@ This summary describes the checked-in source and build configuration. It does no
 
 - Each configured database has its own `AnalysisThread` for connection management and polling, plus a `WaitChart` panel and update thread.
 - Queries read non-idle events from `V$SYSTEM_EVENT`, CPU time from `V$SYS_TIME_MODEL`, and CPU information from `V$OSSTAT` or `V$PARAMETER`, depending on platform.
-- Successive cumulative samples are used to calculate interval changes, normalized by actual elapsed monotonic time. Raw cumulative values are subtracted before rates are rounded.
+- Successive cumulative samples are used to calculate interval changes, normalized by actual elapsed monotonic time. Raw cumulative values are subtracted before time rates are rounded. Table wait counts are interval counts, so single waits remain visible at longer refresh intervals.
 - The event table contains up to nine currently active wait events plus a synthetic CPU Time entry when CPU time is nonzero. Wait events with both zero wait count and zero time are omitted before selecting the top nine; count-only activity is retained. An idle interval leaves the table empty, even when events were active previously. Chart and CSV class values are unaffected. Its percentages use the sum of those displayed entries, rather than all database time.
 - The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. The custom chart is `com.dom.util.graphs.Chart`, supplied through the SwingBench dependency.
 - Charts are configured for 120 ticks. This is a rolling display, not a persistent historical database.
@@ -31,7 +31,7 @@ The main window provides Record, Key, and Preferences controls. Key opens a colo
 
 Preferences allow a refresh interval of 1–10 seconds, automatic Y-axis rescaling, and selection of foreground-only or combined foreground/background events. The main window starts with a two-second interval, automatic rescaling enabled, and foreground-only monitoring. Preferences notify listeners when changed and are held in memory; they are not saved between runs.
 
-Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. Each recording has one header, followed by one row per monitor per sampling interval. Every row starts with the monitor's `DisplayName` and timestamp, then twelve metric values. Names containing commas, quotes or line breaks are CSV-escaped. There is no connection-string preamble or trailing comma.
+Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. Each recording has one header, followed by at most one row per monitor per completed reading. Disconnected monitors and already-recorded snapshots are skipped; timestamps identify measurement completion rather than recording-loop time. Gaps in a recording therefore indicate unavailable readings. Every row starts with the monitor's `DisplayName` and timestamp, then twelve metric values. Names containing commas, quotes or line breaks are CSV-escaped. There is no connection-string preamble or trailing comma.
 
 ```csv
 Name,Time,CPU Time,Scheduler,User I/O,System I/O,Concurrency,Application,Commit,Configuration,Administrative,Network,Queuing,Other
@@ -338,3 +338,5 @@ legacy logging initializer.
 - Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.
 - Build settings are in `build.properties`; the optional local release counter is separate under `.build/`. Neither constitutes a comprehensive release history.
+
+Startup configuration is loaded off the Swing thread; splash and main-window creation, showing and disposal run on its event-dispatch thread. Opening Preferences initializes its selected mode before attaching change listeners.

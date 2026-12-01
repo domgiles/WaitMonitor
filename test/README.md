@@ -183,3 +183,5 @@ zero activity yielding finite percentages, background CPU inclusion, failed
 queries leaving the last completed snapshot unchanged, independent database
 recovery, shutdown during retry, and failed recording writes. Use latches and
 bounded waits for concurrency tests rather than sleep-based timing assertions.
+
+Final-review regressions cover stale/disconnected recording suppression and sample timestamps, preservation of monitoring mode when initializing Preferences, single-wait visibility over ten seconds, and event-thread startup with exception propagation.

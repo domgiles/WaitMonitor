@@ -28,6 +28,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     private AbstractTableModel waitEventsModel = null;
     private AnalysisThread analysisThread = null;
     private String displayName;
+    private final RecordingCursor recordingCursor = new RecordingCursor();
     private List<WaitEvent> displayedEvents = java.util.Collections.emptyList();
     private SampleSnapshot displayedSnapshot = SampleSnapshot.empty();
     private volatile boolean stopped;
@@ -254,6 +255,10 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     }
 
     private static final String[] RECORDING_METRICS = {"CPU Time", "Scheduler", "User I/O", "System I/O", "Concurrency", "Application", "Commit", "Configuration", "Administrative", "Network", "Queuing", "Other"};
+
+    public void writeRecordingSample(java.io.PrintWriter writer) {
+        recordingCursor.write(writer,displayName,analysisThread,sample -> recordingValues(sample.getClasses()));
+    }
 
     public Long[] getRecordingValues() {
         return recordingValues(analysisThread == null ? java.util.Collections.emptyMap() : analysisThread.getSnapshot().getClasses());

@@ -31,7 +31,7 @@ class SamplingRegressionTest {
         Jdbc second = new Jdbc(new Object[][]{{"read",120L,260L,"User I/O"}}, new Object[][]{{1020L}});
         monitor.pollWaitEvents(second.connection());
         WaitEvent read = event(monitor.getWaitEvents(), "read");
-        assertEquals(10, read.getTotalWaits());
+        assertEquals(20, read.getTotalWaits());
         assertEquals(30, read.getTimeWaited());
         assertEquals(75.0, read.getPercentageCallTime());
         assertEquals(10, event(monitor.getWaitEvents(), "CPU Time").getTimeWaited());

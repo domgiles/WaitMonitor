@@ -80,6 +80,12 @@ public class WaitMonitorMain {
         int numberOfCharts = wm.getMonitoredDatabase().size();
         logger.fine("Number of databases to monitor = " + numberOfCharts);
 
+        final WaitMonitor configuration = wm;
+        SwingStartup.run(() -> showApplication(configuration));
+    }
+
+    private void showApplication(WaitMonitor wm) throws Exception {
+        int numberOfCharts = wm.getMonitoredDatabase().size();
         setMyLookAndFeel();
         SplashWindow splashFrame = null;
         URL imageURL = WaitMonitorMain.class.getClassLoader().getResource("images/databasetimesplash.png");
@@ -109,6 +115,7 @@ public class WaitMonitorMain {
                 if (owner != null) owner.dispose();
             }
         }
+
     }
 
     private void setMyLookAndFeel() {

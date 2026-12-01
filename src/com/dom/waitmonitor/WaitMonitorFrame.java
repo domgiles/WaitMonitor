@@ -198,11 +198,10 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
 
 
     private void writeRecordingSamples(PrintWriter writer) {
-        String timestamp = DateFormat.getTimeInstance().format(new Date(System.currentTimeMillis()));
         for (JPanel panel : chartList) {
             if (panel instanceof WaitChart) {
                 WaitChart chart = (WaitChart) panel;
-                RecordingCsv.writeSample(writer, chart.getDisplayName(), timestamp, chart.getRecordingValues());
+                chart.writeRecordingSample(writer);
             }
         }
     }

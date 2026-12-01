@@ -34,14 +34,14 @@ public final class SampleCalculator {
         Map<String,double[]> totals=new HashMap<>();
         for (Counter counter : counters) {
             Counter old=previous==null ? null : previous.get(counter.name);
-            long waits=baseline || old==null ? 0 : Math.round((counter.waits-old.waits)/seconds);
+            long waits=baseline || old==null ? 0 : counter.waits-old.waits;
             long time=baseline || old==null ? 0 : Math.round((counter.time-old.time)/seconds);
             WaitEvent event=new WaitEvent(counter.name,0,0,counter.waitClass);
             event.setDelta(waits,time);
             if (waits != 0 || time != 0) events.add(event);
             double[] total=totals.computeIfAbsent(counter.waitClass, name -> new double[2]);
             if (!baseline && old!=null) {
-                total[0]+=(counter.waits-old.waits)/seconds;
+                total[0]+=counter.waits-old.waits;
                 total[1]+=(counter.time-old.time)/seconds;
             }
         }

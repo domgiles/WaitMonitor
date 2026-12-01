@@ -60,6 +60,7 @@ public class PreferencesFrame extends JDialog {
             }
 
         });
+        initializeMonitoringChoices(monitoredEventsType, preferences);
         monitoredEventsType.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 monitoredEventsTypeActionPerformed(e);
@@ -71,9 +72,12 @@ public class PreferencesFrame extends JDialog {
         this.getContentPane().add(rescaleIOChartsCheckBox, new CellConstraints(2, 6, 5, 1, CellConstraints.FILL, CellConstraints.CENTER));
         this.getContentPane().add(monitoredEventsType, new CellConstraints(4, 8, 3, 1, CellConstraints.FILL, CellConstraints.CENTER));
         this.getContentPane().add(jLabel2, new CellConstraints(2, 8, 1, 1, CellConstraints.DEFAULT, CellConstraints.DEFAULT));
-        for (Preference.EventTypes et : Preference.EventTypes.values()) {
-            monitoredEventsType.addItem(et);
-        }
+
+    }
+
+    static void initializeMonitoringChoices(JComboBox<Preference.EventTypes> choices, Preference preferences) {
+        for (Preference.EventTypes type : Preference.EventTypes.values()) choices.addItem(type);
+        choices.setSelectedItem(preferences.getMonitoredEvents());
     }
 
     private void refreshRateSpinnerChange(EventObject e) {
