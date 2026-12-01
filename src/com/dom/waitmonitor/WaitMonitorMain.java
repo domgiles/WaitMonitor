@@ -38,7 +38,7 @@ public class WaitMonitorMain {
         CONNECTSTRING,
         DISPLAYNAME,
         CREDENTIALS_FILE,
-        ENABLE_ASH;
+        ENABLE_ASH, TERMINAL, MONITOR, ASCII;
 
     }
 
@@ -48,6 +48,9 @@ public class WaitMonitorMain {
 
         logger.finest("Starting Run");
         Map<CommandLineOptions,Object> parameters = parseCommandLine(args);
+        boolean terminal=parameters.containsKey(CommandLineOptions.TERMINAL);
+        if(terminal && System.console()==null)
+            throw new ConfigurationException("Terminal mode needs an interactive terminal. Run the packaged launcher directly without redirecting input/output.");
         WaitMonitor wm = null;
         if ((parameters.get(CommandLineOptions.USERNAME) != null) ||
                 (parameters.get(CommandLineOptions.PASSWORD) != null) ||
@@ -96,6 +99,7 @@ public class WaitMonitorMain {
                 if(!"yes".equalsIgnoreCase(console.readLine("%s [type yes]: ",warning)))
                     throw new ConfigurationException("ASH acknowledgement declined; no ASH access was enabled.");
             } else {
+                if(terminal) throw new ConfigurationException("ASH acknowledgement requires an interactive terminal.");
                 final boolean[] accepted={false};
                 SwingStartup.run(()->accepted[0]=javax.swing.JOptionPane.showConfirmDialog(null,warning,
                     "Oracle Diagnostics Pack acknowledgement",javax.swing.JOptionPane.YES_NO_OPTION,
@@ -103,7 +107,12 @@ public class WaitMonitorMain {
                 if(!accepted[0]) throw new ConfigurationException("ASH acknowledgement declined; no ASH access was enabled.");
             }
         }
-        SwingStartup.run(() -> showApplication(configuration,consent,confirmed));
+        if(terminal) {
+            TerminalDashboard dashboard=new TerminalDashboard(configuration,consent,confirmed,
+                (String)parameters.get(CommandLineOptions.MONITOR),parameters.containsKey(CommandLineOptions.ASCII));
+            dashboard.run();
+            System.exit(0);
+        } else SwingStartup.run(() -> showApplication(configuration,consent,confirmed));
     }
 
     private void showApplication(WaitMonitor wm,AshConsent consent,MonitoredDatabase confirmed) throws Exception {
@@ -189,6 +198,9 @@ public class WaitMonitorMain {
             ErrorReporter.setDebug(false);
             cl = clp.parse(options, args);
             ErrorReporter.setDebug(cl.hasOption("debug"));
+            if(cl.hasOption("terminal") || cl.hasOption("cl")) commandLineParameters.put(CommandLineOptions.TERMINAL,true);
+            if(cl.hasOption("ascii")) commandLineParameters.put(CommandLineOptions.ASCII,true);
+            if(cl.hasOption("monitor")) commandLineParameters.put(CommandLineOptions.MONITOR,cl.getOptionValue("monitor"));
 
             if (cl.hasOption("h")) {
                 printHelp(options);
@@ -254,6 +266,10 @@ public class WaitMonitorMain {
         Option ash=new Option(null,"enable-ash",true,"enable licensed ASH for one exact DisplayName; asks for acknowledgement and remembers database identity");
         ash.setArgName("DisplayName");
         options.addOption(ash);
+        options.addOption(new Option(null,"terminal",false,"run an interactive terminal dashboard"));
+        options.addOption(new Option("cl","cl",false,"alias for --terminal"));
+        options.addOption(new Option(null,"monitor",true,"initial monitor DisplayName in terminal mode"));
+        options.addOption(new Option(null,"ascii",false,"use ASCII chart graphics in terminal mode"));
         options.addOption(option4);
         options.addOption(option5);
         options.addOption(option6);

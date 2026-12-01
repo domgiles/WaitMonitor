@@ -34,6 +34,11 @@ jobs:
       - name: Run unit tests and compilation checks
         run: ant -f test/build.xml clean test lint
 
+      - name: Verify terminal input, resizing and shutdown
+        run: |
+          python3 test/terminal-smoke.py
+          python3 test/terminal-smoke.py --ctrl-c
+
       - name: Verify ZIP layout and private-file exclusions
         run: python3 -m unittest discover -s test -p test_package_distribution.py
 

@@ -46,6 +46,7 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
     private static final Logger logger = Logger.getLogger(WaitMonitorFrame.class.getName());
     private final WorkerGroup workers = new WorkerGroup();
     private RecordingWorker recording;
+    private final List<MonitorSource> monitorSources=new ArrayList<>();
     private final Map<JPanel,JPanel> databaseViews=new IdentityHashMap<>();
     private AshConsent ashConsent;
     private MonitoredDatabase ashConfirmed;
@@ -178,7 +179,9 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
         logger.fine("Init sources : " + waitMonitor.getMonitoredDatabase().size());
         for (MonitoredDatabase md : (List<MonitoredDatabase>) waitMonitor.getMonitoredDatabase()) {
             try {
-                at = new AnalysisThread(md.getUsername(), md.getPassword(), "jdbc:oracle:thin:@" + md.getConnectString(), md.getCredentialsLocation(), preferences);
+                MonitorSource source=new MonitorSource(md,preferences);
+                at=source.monitor;
+                monitorSources.add(source);
                 wc = new WaitChart(at, md.getDisplayName(), preferences);
                 chartList.add(wc);
                 boolean xml=com.dom.waitmonitor.ash.AshAccess.forMonitor(md).isPresent();
@@ -224,12 +227,7 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
 
 
     private void writeRecordingSamples(PrintWriter writer) {
-        for (JPanel panel : chartList) {
-            if (panel instanceof WaitChart) {
-                WaitChart chart = (WaitChart) panel;
-                chart.writeRecordingSample(writer);
-            }
-        }
+        for(MonitorSource source:monitorSources) source.record(writer);
     }
 
     private void preferencesButtonActionPerformed(ActionEvent e) {

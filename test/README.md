@@ -183,3 +183,18 @@ recovery, shutdown during retry, and failed recording writes. Use latches and
 bounded waits for concurrency tests rather than sleep-based timing assertions.
 
 Final-review regressions cover stale/disconnected recording suppression and sample timestamps, preservation of monitoring mode when initializing Preferences, single-wait visibility over ten seconds, and event-thread startup with exception propagation.
+
+## Terminal checks
+
+The terminal renderer is tested headlessly against synthetic monitor snapshots at
+small, 80x24 and larger sizes. No Oracle connection or ASH access is used. After
+compiling the tests, macOS/Linux can also exercise an actual pseudo-terminal:
+
+```sh
+python3 test/terminal-smoke.py
+python3 test/terminal-smoke.py --ctrl-c
+```
+
+These check keyboard switching, resizing, exit, terminal mode flags and editing-key
+restoration. GitHub Actions runs both probes on Linux. Interactive checks on Windows
+Terminal and against a live Oracle database remain separate manual checks.

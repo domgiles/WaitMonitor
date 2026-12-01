@@ -1,0 +1,11 @@
+<ivy-module version="2.0">
+    <info organisation="com.dom" module="waitmonitor-terminal"/>
+    <dependencies>
+        <dependency org="dev.tamboui" name="tamboui-tui" rev="0.6.0"/>
+        <dependency org="dev.tamboui" name="tamboui-jline3-backend" rev="0.6.0">
+            <exclude org="org.jline" module="jline"/>
+        </dependency>
+        <dependency org="org.jline" name="jline" rev="3.30.17" transitive="false"/>
+        <override org="org.jline" module="jline" rev="3.30.17"/>
+    </dependencies>
+</ivy-module>

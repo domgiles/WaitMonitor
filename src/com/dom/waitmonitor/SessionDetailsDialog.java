@@ -64,15 +64,10 @@ final class SessionDetailsDialog extends JDialog {
         pane.setCaretColor(new Color(45,247,14)); pane.setFont(new Font(Font.MONOSPACED,Font.PLAIN,11));
         pane.setText(sql);
         StyledDocument document=pane.getStyledDocument();
-        Pattern tokens=Pattern.compile("--[^\\r\\n]*|/\\*[\\s\\S]*?\\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\\b(?:select|from|where|and|or|insert|into|values|update|set|delete|merge|join|left|right|inner|outer|on|group|by|order|having|union|all|as|case|when|then|else|end|with|over|partition|distinct|null|is|not|in|exists|begin|declare|return|create|table|commit|rollback)\\b|\\b[0-9]+(?:\\.[0-9]+)?\\b",Pattern.CASE_INSENSITIVE);
-        Matcher matcher=tokens.matcher(sql);
-        while(matcher.find()) {
-            String token=matcher.group(); SimpleAttributeSet style=new SimpleAttributeSet();
-            Color colour=token.startsWith("--") || token.startsWith("/*") ? new Color(140,150,140)
-                : token.startsWith("'") ? new Color(230,185,110) : token.startsWith("\"") ? new Color(210,220,210)
-                : Character.isDigit(token.charAt(0)) ? new Color(120,190,235) : new Color(45,247,14);
-            StyleConstants.setForeground(style,colour);
-            document.setCharacterAttributes(matcher.start(),matcher.end()-matcher.start(),style,false);
+        for(SqlHighlight.Token token:SqlHighlight.tokens(sql)) {
+            SimpleAttributeSet style=new SimpleAttributeSet();
+            StyleConstants.setForeground(style,SqlHighlight.colour(token.kind()));
+            document.setCharacterAttributes(token.start(),token.end()-token.start(),style,false);
         }
         pane.setCaretPosition(0);
         pane.setBorder(BorderFactory.createEmptyBorder(6,6,6,6));

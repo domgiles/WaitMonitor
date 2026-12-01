@@ -28,22 +28,7 @@ public class WaitEventKeyFrame extends JFrame {
     private JPanel holderPanel = new JPanel();
     //private LookAndFeel lookAndFeel = LookAndFeel.BLACK;
 
-    static final Map<String, Color> barColours = new HashMap<String, Color>() {
-        {
-            put("Other", new Color(240, 110, 170)); // Other : Pink
-            put("Queuing", new Color(196, 182, 156)); // Queuing : Light Gray Brown
-            put("Network", new Color(162, 147, 116)); // Network : Gray Brown
-            put("Administrative", new Color(115, 116, 85)); // Administrative : Light Brown
-            put("Configuration", new Color(91, 69, 9)); // Configuration : Brown
-            put("Commit", new Color(226, 105, 0)); // Commit : Orange
-            put("Application", new Color(192, 41, 2)); // Application : Red
-            put("Concurrency", new Color(142, 26, 3)); // Concurrency : Dark Red
-            put("System I/O", new Color(0, 143, 234)); // System I/O : Cyan
-            put("User I/O", new Color(0, 74, 231)); // User I/O : Blue
-            put("Scheduler", new Color(204, 255, 207)); // Scheduler : Light Green
-            put("CPU", new Color(4, 203, 0)); // CPU : Green
-        }
-    };
+    static final Map<String,Color> barColours=WaitClassPalette.COLOURS;
     GradientLabel cpuLabel = new GradientLabel(barColours.get("CPU"));
     GradientLabel schedulerLabel = new GradientLabel(barColours.get("Scheduler"));
     GradientLabel userIOLabel = new GradientLabel(barColours.get("User I/O"));
