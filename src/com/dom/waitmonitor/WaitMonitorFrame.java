@@ -46,6 +46,9 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
     private static final Logger logger = Logger.getLogger(WaitMonitorFrame.class.getName());
     private final WorkerGroup workers = new WorkerGroup();
     private RecordingWorker recording;
+    private final Map<JPanel,JPanel> databaseViews=new IdentityHashMap<>();
+    private AshConsent ashConsent;
+    private MonitoredDatabase ashConfirmed;
     private volatile boolean shutdownRequested;
     private final List<Window> auxiliaryWindows = new ArrayList<>();
     private transient List<ConnectionListener> connectionListeners = new ArrayList<ConnectionListener>();
@@ -55,6 +58,12 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
     WaitChart wc = new WaitChart();
 
     public WaitMonitorFrame(WaitMonitor waitMonitor, SplashWindow splash) {
+        this(waitMonitor,splash,null,null);
+    }
+
+    WaitMonitorFrame(WaitMonitor waitMonitor,SplashWindow splash,AshConsent consent,MonitoredDatabase confirmed) {
+        this.ashConsent=consent;
+        this.ashConfirmed=confirmed;
         this.waitMonitor = waitMonitor;
         try {
             WaitMonitorFactory.validateConfiguration(waitMonitor);
@@ -168,6 +177,13 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
                 at = new AnalysisThread(md.getUsername(), md.getPassword(), "jdbc:oracle:thin:@" + md.getConnectString(), md.getCredentialsLocation(), preferences);
                 wc = new WaitChart(at, md.getDisplayName(), preferences);
                 chartList.add(wc);
+                boolean xml=com.dom.waitmonitor.ash.AshAccess.forMonitor(md).isPresent();
+                boolean remembered=ashConsent!=null && md.getActiveSessionHistory()==null && ashConsent.hasCandidate(md);
+                if(xml || md==ashConfirmed || remembered) {
+                    SessionWorker sessions=new SessionWorker(md,ashConsent,md==ashConfirmed);
+                    databaseViews.put(wc,new SessionView(wc,sessions));
+                    workers.add("waitmonitor-ash-"+serversConnected,sessions);
+                }
                 workers.add("waitmonitor-poll-" + serversConnected, at);
                 workers.add("waitmonitor-chart-" + serversConnected, wc);
             } catch (Exception e) {
@@ -191,8 +207,14 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
 
 
         for (JPanel wc : chartList) {
-            wc.setPreferredSize(new Dimension(400, 167));
-            chartParentPanel.add(wc);
+            JPanel view=databaseViews.getOrDefault(wc,wc);
+            // Reserve the separator outside both cards so child tables cannot paint over it.
+            JPanel databasePanel=new JPanel(new BorderLayout());
+            databasePanel.setBackground(Color.BLACK);
+            databasePanel.setBorder(BorderFactory.createMatteBorder(0,0,1,0,new Color(73,73,73)));
+            databasePanel.add(view,BorderLayout.CENTER);
+            databasePanel.setPreferredSize(new Dimension(400,167));
+            chartParentPanel.add(databasePanel);
         }
     }
 
@@ -303,6 +325,10 @@ public class WaitMonitorFrame extends JFrame implements PreferenceListener {
         buttonPanel.add(keyButton, new CellConstraints(5, 1, 1, 1, CellConstraints.DEFAULT, CellConstraints.DEFAULT));
         buttonPanel.setBackground(Color.black);
         tableScrollPanel.getViewport().setBackground(Color.black);
+        tableScrollPanel.setBackground(Color.BLACK);
+        tableScrollPanel.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        tableScrollPanel.getVerticalScrollBar().setUI(new MonitorScrollBarUI());
+        tableScrollPanel.getHorizontalScrollBar().setUI(new MonitorScrollBarUI());
 
         //this.setSize(600,200);
         headerLabelsPanel.setPreferredSize(new Dimension(10, 15));

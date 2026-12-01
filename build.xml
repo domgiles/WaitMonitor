@@ -13,6 +13,8 @@
     <property name="run.main.class" value="com.dom.waitmonitor.WaitMonitorMain"/>
     <property name="distribution" location="${basedir}/dbtimemonitor"/>
     <property name="javac.debug" value="on"/>
+    <!-- Use the same runtime baseline regardless of the JDK running Ant. -->
+    <property name="javac.release" value="17"/>
     <property name="python.executable" value="python3"/>
     <property name="jaxb.tools.dir" location="${basedir}/.build/jaxb-tools"/>
     <property name="ivy.cache.dir" location="${basedir}/.build/ivy-cache"/>
@@ -104,7 +106,7 @@
     </target>
 
     <target name="compile" depends="init" description="compile the source ">
-        <javac srcdir="${source.dir}" destdir="${output.dir}" debug="${javac.debug}" encoding="UTF-8" includeantruntime="false">
+        <javac srcdir="${source.dir}" destdir="${output.dir}" release="${javac.release}" debug="${javac.debug}" encoding="UTF-8" includeantruntime="false">
             <classpath refid="classpath"/>
         </javac>
     </target>

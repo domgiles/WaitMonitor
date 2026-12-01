@@ -1,4 +1,5 @@
 <project name="WaitMonitor regression tests" default="test" basedir="..">
+    <property name="javac.release" value="17"/>
     <property name="libs" location="lib"/>
     <property name="test.output" location="test/output"/>
     <property name="swing.classes" location="../swingbench/out/production/swingbench"/>
@@ -11,10 +12,10 @@
     <target name="compile">
         <mkdir dir="${test.output}/main"/>
         <mkdir dir="${test.output}/test"/>
-        <javac srcdir="src" destdir="${test.output}/main" includeantruntime="false" encoding="UTF-8" debug="true">
+        <javac release="${javac.release}" srcdir="src" destdir="${test.output}/main" includeantruntime="false" encoding="UTF-8" debug="true">
             <classpath refid="test.dependencies"/>
         </javac>
-        <javac srcdir="test/src" destdir="${test.output}/test" includeantruntime="false" encoding="UTF-8" debug="true">
+        <javac release="${javac.release}" srcdir="test/src" destdir="${test.output}/test" includeantruntime="false" encoding="UTF-8" debug="true">
             <classpath><path refid="test.dependencies"/><pathelement location="${test.output}/main"/></classpath>
         </javac>
     </target>
@@ -33,7 +34,7 @@
     </target>
     <target name="lint" description="Compile production sources with deprecation and unchecked warnings">
         <mkdir dir="${test.output}/lint"/>
-        <javac srcdir="src" destdir="${test.output}/lint" includeantruntime="false" encoding="UTF-8">
+        <javac release="${javac.release}" srcdir="src" destdir="${test.output}/lint" includeantruntime="false" encoding="UTF-8">
             <classpath refid="test.dependencies"/>
             <compilerarg value="-Xlint:deprecation,unchecked"/>
         </javac>

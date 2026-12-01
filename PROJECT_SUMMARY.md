@@ -351,6 +351,48 @@ The optional per-database XML element below is now schema-bound and validated:
 
 Absent settings are disabled. Enabling without explicit Diagnostics Pack
 acknowledgement fails validation before workers start or XML is rewritten.
-Acknowledgement is per monitor; no ASH SQL, session UI or command-line consent
-persistence is implemented at this checkpoint. The planned Sessions view uses
-coloured activity bars with event details confined to tooltips.
+Acknowledgement is per monitor. Alternatively run `--enable-ash "Exact DisplayName"`
+with the normal `-c` configuration or direct connection arguments. This displays a
+Diagnostics Pack licensing warning and requires confirmation (type `yes` in a
+terminal, or accept the desktop dialog when no console is available). Consent is
+saved only after the database identity and pack setting have been checked; no ASH
+query is used to perform those checks. Declining stops startup.
+
+Command-line acknowledgements are stored in `~/.waitmonitor/ash-consents.properties`,
+scoped to the display name, endpoint, wallet location and connected DBID/container/
+instance identity. No passwords are stored there. Subsequent runs offer Sessions
+without the flag; changed database identity requires acknowledgement again.
+An explicit XML `enabled="false"` overrides remembered consent (an explicit CLI
+acknowledgement can enable that run). Delete the consent file to revoke all saved
+CLI acknowledgements. `-Dwaitmonitor.state.dir=...` overrides the state directory.
+These acknowledgements record user consent; they do not establish entitlement.
+
+Each enabled database has an Overview/Sessions selector in its existing panel.
+Sessions shows the top twenty sessions sampled in the past sixty seconds on the
+local instance, refreshed every five seconds while selected. Rows distinguish SID,
+serial number and container and include user ID, sample count and latest sampled
+SQL ID. Stacked bars use the overview wait-class colours; tooltip details give
+sample counts and proportions. ON CPU samples are classified as CPU regardless
+of their previous wait event. These are sampled proportions, not wait durations.
+The view queries V$ACTIVE_SESSION_HISTORY only, never AWR/DBA_HIST views.
+
+The independent session worker owns its JDBC connection/wallet, uses bounded
+connection/read/query timeouts and recoverable-error backoff, and participates in
+normal worker shutdown. Disabled pack settings, missing privileges and identity
+mismatches leave the overview and CSV recording operational. No ASH polling occurs
+while Overview is selected; initial CLI consent validation can connect and persist
+before Sessions is selected. No live licensed database or graphical integration
+check has yet been performed; automated JDBC and renderer checks use synthetic data.
+
+Sessions now supports on-demand details: double-click a row, single-click its SQL
+ID, or press Enter. A modeless, read-only details window shows the selected sampled
+session, its current user/status/module/action/wait and sampled versus current SQL.
+Lookups use the existing authorized session worker and connection, never the Swing
+thread, and bind SID, serial and container before reading V$SESSION. V$SQL text is
+bound by SQL ID/container, fetched on demand, and capped at 262144 characters.
+SQL uses 11-point monospaced syntax highlighting with the existing dark theme.
+Ended sessions and SQL evicted from the shared pool are described explicitly;
+missing privileges and other lookup errors remain local to the details window.
+Only one details window per monitor is kept open; the pending lookup queue is
+bounded and pending requests receive an error when monitoring stops. No AWR
+history, SQL execution, or session modification is performed by this feature.
