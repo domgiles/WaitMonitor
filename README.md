@@ -33,7 +33,7 @@ package. Check your Java installation with:
 java -version
 ```
 
-1. Download and unzip the deployed Database Time Monitor ZIP package.
+1. Download the ZIP from [GitHub Releases](https://github.com/domgiles/WaitMonitor/releases/latest) and unzip it.
 2. Keep the extracted `dbtimemonitor/bin` and `dbtimemonitor/lib` directories together.
 3. In `dbtimemonitor/bin`, copy `databases.example.xml` to `databases.xml` and edit the connection details.
 4. Start the application using the launcher for your platform.
@@ -179,7 +179,9 @@ successful run, open its **Artifacts** section and download the distribution ZIP
 Archives follow the existing naming convention, such as `dbtimemonitor01122026.zip`
 (product name plus UTC date in `DDMMYYYY` format). Builds made on the same day
 have the same filename but belong to separate workflow runs. Artifacts are kept
-for 30 days; they are build downloads, rather than permanent GitHub Releases.
+for 30 days. Successful builds on `main` also publish the ZIP as a GitHub Release,
+which remains available after the Actions artifact expires. Branch and pull-request
+builds do not publish releases.
 GitHub requires you to sign in to download Actions artifacts.
 
 Each ZIP contains a `dbtimemonitor` directory with the launchers, runtime libraries,
@@ -190,8 +192,9 @@ are excluded. Copy the example configuration after extracting the ZIP.
 CI uses Java 17, runs the regression tests and packaging checks, and builds in a
 clean staging directory. The required charting, layout and Oracle metadata
 utilities are included in this repository. No SwingBench checkout or private
-repository token is needed. The workflow uses read-only repository permissions
-and requires no additional secrets.
+repository token is needed. The build job uses read-only repository permissions. A separate release job has
+Contents write permission to create a unique build tag and attach the ZIP after
+checks pass on `main`. No additional secrets are required.
 
 ## Build from source
 
