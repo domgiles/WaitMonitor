@@ -165,7 +165,7 @@ final class SessionView extends JPanel {
             long cumulative=0; int start=2; int width=Math.max(0,getWidth()-4);
             for(Map.Entry<String,Long> entry:value.activity.entrySet()) {
                 cumulative+=entry.getValue(); int end=2+(int)Math.round(width*(double)cumulative/value.samples);
-                graphics.setColor(WaitEventKeyFrame.barColours.getOrDefault(entry.getKey(),WaitEventKeyFrame.barColours.get("Other")));
+                graphics.setColor(WaitClassPalette.COLOURS.getOrDefault(entry.getKey(),WaitClassPalette.COLOURS.get("Other")));
                 graphics.fillRect(start,3,end-start,Math.max(0,getHeight()-6)); start=end;
             }
         }

@@ -226,3 +226,45 @@ python3 test/package-smoke.py
 
 See [the test guide](test/README.md) for testing details and
 [the project summary](PROJECT_SUMMARY.md) for implementation notes.
+
+## Terminal mode
+
+Run the same application in a real terminal, without a graphical desktop:
+
+```sh
+./dbtimemonitor --terminal
+./dbtimemonitor --terminal --monitor "Example Database"
+./dbtimemonitor --terminal --ascii
+```
+
+`--cl` is an alias for `--terminal`. Use the usual XML, connection and ASH consent
+options. One database is visible at a time; overview monitoring and CSV recording
+cover all configured databases. Only the selected Sessions view polls ASH.
+
+| Key | Action |
+| --- | --- |
+| `[` / `]` | Previous / next database |
+| Tab | Overview / Sessions; sampled / current SQL in details |
+| Up / Down, Page Up / Page Down | Select a session or scroll details |
+| Enter | Open selected session details |
+| Left / Right | Scroll SQL horizontally |
+| `r` | Start / stop CSV recording |
+| `+` / `-` | Increase / decrease refresh interval (1-10 seconds) |
+| `f` | Toggle foreground / combined monitoring |
+| `p` / Space | Pause / resume the display; monitoring and recording continue |
+| `l` | Show / hide the wait-class colour legend |
+| `?` | Show / hide help |
+| Esc | Close details/help, or quit from the main view |
+| `q` / Ctrl+C | Quit and restore the terminal |
+
+A 120x35 terminal gives the chart and wait table room to sit side by side; 80x24
+uses a reduced layout. Larger windows show more rows. The terminal controls the
+font. Chart graphics use Unicode half blocks; `--ascii` uses simple blocks instead.
+The colour palette is mapped to true colour or 256 colours depending on terminal
+capabilities. Diagnostics go to a private temporary `waitmonitor-terminal-*.log`
+file, with the path shown in the status line.
+
+Run the packaged launcher directly so it inherits the terminal. For source builds,
+use `ant createjar` followed by `java -jar jar/waitmonitor.jar --terminal` from the
+repository root. `ant run` uses a forked Java task and is unsuitable for interactive
+terminal input. Redirected input/output is rejected; use CSV recording for files.

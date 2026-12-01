@@ -48,6 +48,10 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
     for candidate in [jar, distribution / "lib/waitmonitor.jar"]:
         output = run(["java", "-Djava.awt.headless=true", "-jar", str(candidate), "-h"], work)
         assert "usage: parameters:" in output
+    terminal = subprocess.run(["java", "-Djava.awt.headless=true", "-jar", str(jar), "--terminal"],
+                              cwd=work, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=10)
+    assert terminal.returncode != 0 and "interactive terminal" in terminal.stdout
+    assert "HeadlessException" not in terminal.stdout
     # Check JVM dependency/service loading using only the release JAR's manifest classpath.
     probe = work / "PackageProbe.java"
     probe.write_text('''public class PackageProbe {

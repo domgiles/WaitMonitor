@@ -18,5 +18,10 @@
         <dependency org="com.toedter" name="jcalendar" rev="1.4"/>
         <dependency org="org.jdom" name="jdom-legacy" rev="1.1.3"/>
         <dependency org="org.fusesource.jansi" name="jansi" rev="2.4.0"/>
+        <dependency org="dev.tamboui" name="tamboui-tui" rev="0.6.0"/>
+        <dependency org="dev.tamboui" name="tamboui-jline3-backend" rev="0.6.0">
+            <exclude org="org.jline" module="jline"/>
+        </dependency>
+        <dependency org="org.jline" name="jline" rev="3.30.17" transitive="false"/>
     </dependencies>
 </ivy-module>

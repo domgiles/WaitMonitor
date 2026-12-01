@@ -247,7 +247,6 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
         return displayName;
     }
 
-    private static final String[] RECORDING_METRICS = {"CPU Time", "Scheduler", "User I/O", "System I/O", "Concurrency", "Application", "Commit", "Configuration", "Administrative", "Network", "Queuing", "Other"};
 
     public void writeRecordingSample(java.io.PrintWriter writer) {
         recordingCursor.write(writer,displayName,analysisThread,sample -> recordingValues(sample.getClasses()));
@@ -258,12 +257,7 @@ public class WaitChart extends JPanel implements Runnable, TableCellEditor, Tabl
     }
 
     private Long[] recordingValues(Map<String, WaitEvent> values) {
-        Long[] result = new Long[RECORDING_METRICS.length];
-        for (int i=0; i<result.length; i++) {
-            WaitEvent event=values.get(RECORDING_METRICS[i]);
-            result[i]=event==null ? 0L : event.getTimeWaited();
-        }
-        return result;
+        return MonitorSource.values(values);
     }
 
     private Integer[] convertWaits(Map<String, WaitEvent> values) {

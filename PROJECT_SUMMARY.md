@@ -407,3 +407,15 @@ SwingBench database operations are excluded. Generic collections in the chart
 helpers were typed and the value comparator now obeys the comparator contract
 with a name tie-break for equal values. Builds, tests, packaging and GitHub
 Actions no longer read a SwingBench checkout or require its credentials.
+
+## Terminal feature branch
+
+`feature/terminal-mode` adds a TamboUI 0.6.0/JLine 3.30.17 interface. Terminal
+rendering adapts New Data Monitor's event-loop approach and copies its PixelCanvas
+and TermColors helpers locally. No build dependency on that repository is added.
+Shared palette, snapshot history, recording and SQL tokenization are independent
+of Swing. Terminal mode starts no Swing windows, renders one database at a time,
+retains overview workers for every configured database, and activates ASH only
+for the visible acknowledged Sessions view. Session details use the same worker
+and read-only lookups as the desktop. Live terminal/Oracle validation is still
+needed; pseudo-terminal checks use synthetic monitors without database access.
