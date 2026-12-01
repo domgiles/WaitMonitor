@@ -7,14 +7,12 @@ Run from the project root:
 ```
 
 The suite uses JUnit Jupiter through the pinned JUnit Platform Console Standalone
-1.14.3 runner in `test/lib/`. Use a modern full JDK capable of loading the
-installed application dependencies and compiled SwingBench classes. Java 8
-compatibility is not supported or tested. The initial verified run used the installed JDK 27; this is
-not a declaration of production support for that JDK.
+1.14.3 runner in `test/lib/`. Use Java 17 or later. Java 8 compatibility is not
+supported or tested.
 
-Application libraries must exist in `lib/`, and compiled SwingBench utilities
-must exist at `../swingbench/out/production/swingbench`. Override that location
-with `-Dswing.classes=/path/to/classes`. No dependencies are downloaded by the
+Application libraries must exist in `lib/`. Charting, layout and Oracle metadata
+utilities compile directly from `src/com/dom/util`; no sibling SwingBench checkout
+or external class directory is required. No dependencies are downloaded by the
 normal test target. The runner originated from Maven Central:
 
 https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-console-standalone/1.14.3/junit-platform-console-standalone-1.14.3.jar

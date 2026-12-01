@@ -12,7 +12,6 @@ parser.add_argument('--distribution', type=Path, required=True)
 parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--date', default=datetime.now(timezone.utc).strftime('%d%m%Y'))
 parser.add_argument('--commit', required=True)
-parser.add_argument('--swingbench-commit', required=True)
 args = parser.parse_args()
 datetime.strptime(args.date, '%d%m%Y')
 files = [(args.distribution / 'bin' / name, Path('bin') / name)
@@ -31,7 +30,7 @@ with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as output:
     for source, destination in files:
         output.write(source, Path('dbtimemonitor') / destination)
     output.writestr('dbtimemonitor/BUILD-INFO.json', json.dumps({
-        'commit': args.commit, 'swingbench_commit': args.swingbench_commit,
+        'commit': args.commit,
         'built_at_utc': datetime.now(timezone.utc).isoformat(), 'java_release': 17,
     }, indent=2) + '\n')
 print(archive)

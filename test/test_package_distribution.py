@@ -23,8 +23,7 @@ class DistributionTests(unittest.TestCase):
             launcher.chmod(0o755)
             subprocess.run([sys.executable, str(ROOT / 'build-support/package-distribution.py'),
                             '--distribution', str(distribution), '--output', str(work / 'out'),
-                            '--date', '01122026', '--commit', 'test-commit',
-                            '--swingbench-commit', 'dependency-commit'], check=True, capture_output=True)
+                            '--date', '01122026', '--commit', 'test-commit'], check=True, capture_output=True)
             with zipfile.ZipFile(work / 'out/dbtimemonitor01122026.zip') as archive:
                 names = set(archive.namelist())
                 self.assertIn('dbtimemonitor/bin/databases.example.xml', names)

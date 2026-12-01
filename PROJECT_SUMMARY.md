@@ -12,7 +12,7 @@ This summary describes the checked-in source and build configuration. It does no
 - Queries read non-idle events from `V$SYSTEM_EVENT`, CPU time from `V$SYS_TIME_MODEL`, and CPU information from `V$OSSTAT` or `V$PARAMETER`, depending on platform.
 - Successive cumulative samples are used to calculate interval changes, normalized by actual elapsed monotonic time. Raw cumulative values are subtracted before time rates are rounded. Table wait counts are interval counts, so single waits remain visible at longer refresh intervals.
 - The event table contains up to nine currently active wait events plus a synthetic CPU Time entry when CPU time is nonzero. Wait events with both zero wait count and zero time are omitted before selecting the top nine; count-only activity is retained. An idle interval leaves the table empty, even when events were active previously. Chart and CSV class values are unaffected. Its percentages use the sum of those displayed entries, rather than all database time.
-- The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. The custom chart is `com.dom.util.graphs.Chart`, supplied through the SwingBench dependency.
+- The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. The custom chart is `com.dom.util.graphs.Chart`, included in this repository.
 - Charts are configured for 120 ticks. This is a rolling display, not a persistent historical database.
 - Oracle version branches use foreground-specific counters on version 11 and later when Foreground Only is selected. The version 10-and-earlier branch uses combined counters regardless of that preference. These branches do not constitute a tested compatibility guarantee.
 
@@ -396,3 +396,14 @@ missing privileges and other lookup errors remain local to the details window.
 Only one details window per monitor is kept open; the pending lookup queue is
 bounded and pending requests receive an error when monitoring stops. No AWR
 history, SQL execution, or session modification is performed by this feature.
+
+## Self-contained build
+
+The required chart, graph support, layout, constants and key/value utilities now
+compile from `src/com/dom/util`. They originated from SwingBench revision
+`5451c6e97c6c901cfc53d99539532a7bdd8c0792`. Only the Oracle version/platform
+helpers used by WaitMonitor were extracted from OracleUtilities; unrelated
+SwingBench database operations are excluded. Generic collections in the chart
+helpers were typed and the value comparator now obeys the comparator contract
+with a name tie-break for equal values. Builds, tests, packaging and GitHub
+Actions no longer read a SwingBench checkout or require its credentials.

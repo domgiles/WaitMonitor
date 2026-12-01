@@ -184,28 +184,21 @@ GitHub requires you to sign in to download Actions artifacts.
 
 Each ZIP contains a `dbtimemonitor` directory with the launchers, runtime libraries,
 example configuration, this README and screenshots. `BUILD-INFO.json` records the
-application and SwingBench revisions. Local `databases.xml`, recordings and logs
+application revision. Local `databases.xml`, recordings and logs
 are excluded. Copy the example configuration after extracting the ZIP.
 
-CI uses Java 17, compiles the required utilities from a pinned SwingBench
-revision, runs the regression tests and packaging checks, and builds in a clean
-staging directory. The workflow uses read-only repository permissions.
-
-SwingBench is private, so a repository administrator must add an Actions secret
-named `SWINGBENCH_READ_TOKEN` to **this repository** before the hosted build can
-succeed. Use a fine-grained personal access token restricted to
-`domgiles/swingbench`, with **Contents: Read-only** permission. No repository write
-permission is needed. Store the token under **Settings > Secrets and variables >
-Actions**, never in a workflow or source file. Pull requests from forks cannot use
-this secret; their builds stop at the dependency access check.
+CI uses Java 17, runs the regression tests and packaging checks, and builds in a
+clean staging directory. The required charting, layout and Oracle metadata
+utilities are included in this repository. No SwingBench checkout or private
+repository token is needed. The workflow uses read-only repository permissions
+and requires no additional secrets.
 
 ## Build from source
 
-Source builds require a JDK supporting Java 17, Ant, the repository's runtime
-libraries, and the SwingBench classes expected by the build. By default, the
-SwingBench checkout is a sibling directory and its compiled classes are under
-`../swingbench/out/production/swingbench`; override `swing.classes` for another
-location. Application classes target Java 17 even when compiled by a newer JDK.
+Source builds require Java 17 or later, Ant and the runtime libraries in `lib/`.
+Application classes target Java 17 even when compiled by a newer JDK. A standard
+Ant installation can be used (`ant` in place of `./ant/bin/ant`); the bundled
+launcher also requires an installed Ant runtime or the matching Ant libraries.
 
 From the repository root:
 

@@ -3,8 +3,6 @@
     <property file="build.properties"/>
     <property name="build.number.file" location="${basedir}/.build/build-number.properties"/>
     <property name="libs" location="${basedir}/lib"/>
-    <property name="swinghome" location="${basedir}/../swingbench"/>
-    <property name="swing.classes" location="${swinghome}/out/production/swingbench"/>
     <property name="output.dir" location="classes"/>
     <property name="source.dir" location="src"/>
     <property name="jar.dir" location="${basedir}/jar"/>
@@ -51,7 +49,6 @@
     </target>
 
     <path id="classpath">
-        <pathelement location="${swing.classes}"/>
         <fileset dir="${libs}">
             <include name="**/*.jar"/>
         </fileset>
@@ -105,16 +102,6 @@
         </delete>
     </target>
 
-    <target name="compile-swingbench" description="Compile the required utilities from a pinned SwingBench source checkout">
-        <fail unless="swing.source.dir" message="Set -Dswing.source.dir to the SwingBench src directory"/>
-        <mkdir dir="${swing.classes}"/>
-        <javac srcdir="${swing.source.dir}" destdir="${swing.classes}" release="${javac.release}"
-               encoding="UTF-8" includeantruntime="false"
-               includes="com/dom/util/Constants.java,com/dom/util/OracleUtilities.java,com/dom/util/graphs/Chart.java,com/dom/util/graphs/GradientLabel.java,com/dom/util/layoutmanagers/VerticalFlowLayout.java">
-            <classpath><fileset dir="${libs}" includes="*.jar"/></classpath>
-        </javac>
-    </target>
-
     <target name="compile" depends="init" description="compile the source ">
         <javac srcdir="${source.dir}" destdir="${output.dir}" release="${javac.release}" debug="${javac.debug}" encoding="UTF-8" includeantruntime="false">
             <classpath refid="classpath"/>
@@ -145,9 +132,6 @@
                 <attribute name="Class-Path" value="${runtime.manifest.classpath}"/>
             </manifest>
             <fileset dir="${output.dir}">
-                <include name="**/*.class"/>
-            </fileset>
-            <fileset dir="${swing.classes}">
                 <include name="**/*.class"/>
             </fileset>
             <fileset dir="${basedir}/resources">

@@ -12,9 +12,6 @@ jobs:
   distribution:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      SWING_CLASSES: ${{ github.workspace }}/.build/swing-classes
-      SWINGBENCH_COMMIT: 5451c6e97c6c901cfc53d99539532a7bdd8c0792
     steps:
       - name: Check out Database Time Monitor
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -32,38 +29,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes ant
 
-      - name: Check SwingBench read access is configured
-        env:
-          SWINGBENCH_READ_TOKEN: ${{ secrets.SWINGBENCH_READ_TOKEN }}
-        run: |
-          if [ -z "$SWINGBENCH_READ_TOKEN" ]; then
-            echo "::error::Add the SWINGBENCH_READ_TOKEN Actions secret with read-only Contents access to domgiles/swingbench."
-            exit 1
-          fi
-
-      - name: Check out pinned SwingBench utilities
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: domgiles/swingbench
-          token: ${{ secrets.SWINGBENCH_READ_TOKEN }}
-          ref: ${{ env.SWINGBENCH_COMMIT }}
-          path: .build/swingbench
-          persist-credentials: false
-
-      - name: Compile SwingBench utilities
-        run: ant compile-swingbench -Dswing.source.dir=.build/swingbench/src -Dswing.classes="$SWING_CLASSES"
-
       - name: Run unit tests and compilation checks
-        run: ant -f test/build.xml clean test lint -Dswing.classes="$SWING_CLASSES"
+        run: ant -f test/build.xml clean test lint
 
       - name: Verify ZIP layout and private-file exclusions
         run: python3 -m unittest discover -s test -p test_package_distribution.py
 
       - name: Verify packaged launchers and dependencies
-        run: python3 test/package-smoke.py --ant ant --swing-classes "$SWING_CLASSES"
+        run: python3 test/package-smoke.py --ant ant
 
       - name: Deploy into a clean staging directory
-        run: ant deploy -Dswing.classes="$SWING_CLASSES" -Ddistribution=.build/distribution/dbtimemonitor
+        run: ant deploy -Ddistribution=.build/distribution/dbtimemonitor
 
       - name: Create dated ZIP
         id: package
@@ -71,7 +47,7 @@ jobs:
           archive=$(python3 build-support/package-distribution.py \
             --distribution .build/distribution/dbtimemonitor \
             --output .build/artifacts \
-            --commit "$GITHUB_SHA" --swingbench-commit "$SWINGBENCH_COMMIT")
+            --commit "$GITHUB_SHA")
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
       - name: Upload distribution
