@@ -241,6 +241,14 @@ Run the same application in a real terminal, without a graphical desktop:
 options. One database is visible at a time; overview monitoring and CSV recording
 cover all configured databases. Only the selected Sessions view polls ASH.
 
+The terminal Overview combines the CPU and wait-class chart with the top wait events:
+
+![Terminal Overview showing CPU and wait-class history alongside top wait events](docs/images/terminal-overview.png)
+
+Switch to Sessions to see active sessions and their coloured activity proportions:
+
+![Terminal Sessions showing session identifiers, SQL IDs and stacked activity bars](docs/images/terminal-sessions.png)
+
 | Key | Action |
 | --- | --- |
 | `[` / `]` | Previous / next database |
