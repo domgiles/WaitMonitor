@@ -44,6 +44,7 @@ public class WaitMonitorFactory {
         int index=0;
         for (MonitoredDatabase database:configuration.getMonitoredDatabase()) {
             index++;
+            com.dom.waitmonitor.ash.AshAccess.forMonitor(database);
             if (database.getUsername()==null || database.getUsername().trim().isEmpty()) throw new IllegalArgumentException("Username is required for monitor " + index);
             if (database.getConnectString()==null || database.getConnectString().trim().isEmpty()) throw new IllegalArgumentException("ConnectString is required for monitor " + index);
             String password=database.getPassword();

@@ -340,3 +340,17 @@ legacy logging initializer.
 - Build settings are in `build.properties`; the optional local release counter is separate under `.build/`. Neither constitutes a comprehensive release history.
 
 Startup configuration is loaded off the Swing thread; splash and main-window creation, showing and disposal run on its event-dispatch thread. Opening Preferences initializes its selected mode before attaching change listeners.
+
+## ASH feature branch status
+
+The optional per-database XML element below is now schema-bound and validated:
+
+```xml
+<ActiveSessionHistory enabled="true" diagnosticsPackAcknowledged="true"/>
+```
+
+Absent settings are disabled. Enabling without explicit Diagnostics Pack
+acknowledgement fails validation before workers start or XML is rewritten.
+Acknowledgement is per monitor; no ASH SQL, session UI or command-line consent
+persistence is implemented at this checkpoint. The planned Sessions view uses
+coloured activity bars with event details confined to tooltips.

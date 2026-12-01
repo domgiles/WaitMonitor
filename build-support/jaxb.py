@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix=".jaxb-stage-", dir=args.sources.parent)
     if not files:
         raise SystemExit("XJC produced no source files; checked-in sources were not changed.")
     for file in files:
-        text = file.read_text(encoding="utf-8")
+        text = "\n".join(line.rstrip() for line in file.read_text(encoding="utf-8").splitlines()) + "\n"
         with file.open("w", encoding="utf-8", newline="\n") as output:
             output.write(text)
     subprocess.run([str(javac), "-encoding", "UTF-8", "-cp", tools, "-d", str(classes)]

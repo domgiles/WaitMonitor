@@ -21,6 +21,10 @@
       <xsd:attribute name="Title" default="Wait Monitor" type="xsd:string"/>
     </xsd:complexType>
   </xsd:element>
+  <xsd:complexType name="ActiveSessionHistoryType">
+    <xsd:attribute name="enabled" type="xsd:boolean" default="false"/>
+    <xsd:attribute name="diagnosticsPackAcknowledged" type="xsd:boolean" default="false"/>
+  </xsd:complexType>
   <xsd:element name="MonitoredDatabase">
     <xsd:complexType>
       <xsd:all>
@@ -30,6 +34,7 @@
         <xsd:element name="Password" type="xsd:string"/>
         <xsd:element name="Position" type="xsd:string" minOccurs="0"/>
         <xsd:element name="Comment" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="ActiveSessionHistory" type="ActiveSessionHistoryType" minOccurs="0"/>
         <xsd:element name="CredentialsLocation" type="xsd:string" minOccurs="0"/>
       </xsd:all>
     </xsd:complexType>
