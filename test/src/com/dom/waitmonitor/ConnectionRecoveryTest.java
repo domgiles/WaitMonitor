@@ -12,6 +12,21 @@ import java.util.logging.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ConnectionRecoveryTest {
+    @Test void openConnectionIsRetainedEvenWhenAShortProbeWouldFail() throws Exception {
+        AtomicInteger opens=new AtomicInteger(),validations=new AtomicInteger();
+        Connection connection=SessionActivityTest.proxy(Connection.class,(o,m,a)->{
+            if(m.getName().equals("isClosed")) return false;
+            if(m.getName().equals("isValid")) { validations.incrementAndGet(); return false; }
+            throw new AssertionError("Healthy connection must not be closed: "+m.getName());
+        });
+        AnalysisThread monitor=new AnalysisThread() {
+            @Override public Connection connect(String user,String password,String url) {
+                opens.incrementAndGet(); throw new AssertionError("Unexpected reconnect");
+            }
+        };
+        for(int i=0;i<20;i++) assertSame(connection,monitor.getAndValidateConnection(connection));
+        assertEquals(0,validations.get()); assertEquals(0,opens.get());
+    }
     @Test void retriesOnlyKnownTransientFailures() {
         assertTrue(RetryPolicy.isRetryable(new SQLRecoverableException("network")));
         assertTrue(RetryPolicy.isRetryable(new SQLTimeoutException("timeout")));

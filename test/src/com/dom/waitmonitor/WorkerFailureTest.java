@@ -103,13 +103,12 @@ class WorkerFailureTest {
         assertFalse(monitor.isConnected());
     }
 
-    @Test void invalidConnectionIsClosedBeforeReplacement() {
+    @Test void closedConnectionIsCleanedUpBeforeReplacement() {
         AtomicBoolean closed = new AtomicBoolean();
         Connection stale = (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
                 new Class<?>[]{Connection.class}, (proxy, method, arguments) -> {
                     switch (method.getName()) {
-                        case "isClosed": return false;
-                        case "isValid": return false;
+                        case "isClosed": return true;
                         case "close": closed.set(true); return null;
                         default: throw new AssertionError("Unexpected JDBC call: " + method.getName());
                     }

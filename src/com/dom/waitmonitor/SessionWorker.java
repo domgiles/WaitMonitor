@@ -100,6 +100,7 @@ final class SessionWorker implements Runnable {
                 }
             } catch(InterruptedException e) { Thread.currentThread().interrupt(); }
             catch(Exception e) {
+                if(ConnectionCleanup.isExpectedInterruption(e)) return;
                 stopDetails(e);
                 rows=List.of(); status=ErrorReporter.describe(e); changed.run();
                 ErrorReporter.report(Logger.getLogger(SessionWorker.class.getName()),Level.WARNING,"Session activity unavailable",e);

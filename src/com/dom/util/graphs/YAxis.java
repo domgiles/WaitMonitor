@@ -37,6 +37,7 @@ public class YAxis extends JPanel {
     protected int horizontalSpacer = 0;
     protected int verticalBuffer = 0;
     protected double scaler = 1.0d;
+    private int maximumFractionDigits=1;
 
 
 
@@ -53,77 +54,42 @@ public class YAxis extends JPanel {
         super.setFont(font);
     }
 
-    @Override
-    public void paint(Graphics g) {
-        Graphics2D g2 = (Graphics2D)g;
-//        g.setFont(DEFAULT_FONT);
-        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-        tickLocations = new ArrayList<Integer>();
-
-        super.paint(g);
-        if (chart != null) {
-            //maxValue = (Math.max(maxValue, chart.getMaxYVal()))/scaler;
-            maxValue = (chart.getMaxYVal()/scaler == 0) ? 1 : chart.getMaxYVal()/scaler;
-
-            if (maxValue != oldMaxValue) {
-                setPreferredSize(new Dimension(getYAxisDecorationsWidth() + horizontalSpacer, 10));
-            }
-        }
-
+    /** Tick values are exact multiples; labels never round a different value to an integer. */
+    List<Double> tickValues() {
+        double maximum=chart==null ? maxValue : chart.getMaxYVal()/scaler;
+        if(!Double.isFinite(maximum) || maximum<=0) maximum=1;
+        int count=Math.max(1,(getHeight()-verticalBuffer)/Math.max(1,getFontMetrics(renderingFont).getHeight()+12));
+        double rough=maximum/count;
+        double power=Math.pow(10,Math.floor(Math.log10(rough)));
+        double fraction=rough/power;
+        double step=Math.max(Math.pow(10,-maximumFractionDigits),(fraction<=1?1:fraction<=2?2:fraction<=5?5:10)*power);
+        List<Double> values=new ArrayList<>();
+        for(int i=0;i<=count+1 && i*step<=maximum+step*1e-9;i++) values.add(java.math.BigDecimal.valueOf(step).multiply(java.math.BigDecimal.valueOf(i)).doubleValue());
+        return values;
+    }
+    @Override protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        Graphics2D g=(Graphics2D)graphics.create();
         try {
             g.setFont(renderingFont);
-            double height = (drawingSouthVerticalBuffer) ? (getHeight() - verticalBuffer) : (getHeight() - (verticalBuffer * 2)); // We only have a southern buffer
-            double width = getWidth();
-
-
-            FontRenderContext frc = ((Graphics2D)g).getFontRenderContext();
-
-            LineMetrics metrics = getFont().getLineMetrics("10", frc);
-
-            double ascent = metrics.getAscent(); // Top of text to baseline
-
-            height = height - ascent;
-
-
-            double maxPossTicks = Math.ceil((double)height / (ascent + TICKBUFFER));
-
-            maxPossTicks = (maxPossTicks >= maxValue) ? maxValue : maxPossTicks;
-            double numberOfTicks = maxPossTicks;
-            double tickHeight = (height / (numberOfTicks));
-
-            double drawValueStep = (double)maxValue / (double)numberOfTicks;
-            double drawValue = 0;
-
-            Rectangle2D bounds = null;
-            int textWidth = 0;
-
-            g.setColor(tickColor);
-            double tickLoc = (height - 1) + ascent;
-
-            g.drawLine((int)width - TICKWIDTH, (int)tickLoc, (int)width, (int)tickLoc);
-
-
-            maxTextWidth = 0;
-            for (int i = 0; i <= numberOfTicks; i++) {
-                double drawAt = Math.ceil(tickLoc - tickHeight);
-                if (i <= (numberOfTicks - 1))
-                    g.drawLine((int)width - TICKWIDTH, (int)drawAt - YOFFSET, (int)width, (int)drawAt - YOFFSET);
-                tickLocations.add((int)drawAt);
-                String text = Long.toString(Math.round(drawValue));
-                bounds = getFont().getStringBounds(text, frc);
-                textWidth = (int)bounds.getWidth(); // The width of our text
-                maxTextWidth = Math.max(maxTextWidth, textWidth);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            FontMetrics metrics=g.getFontMetrics();
+            for(double value:tickValues()) {
+                int y=chart==null ? (int)Math.round((getHeight()-1)*(1-value/Math.max(1,maxValue))) : chart.axisY(value*scaler);
+                String label=java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+                g.setColor(tickColor); g.drawLine(getWidth()-TICKWIDTH,y,getWidth(),y);
                 g.setColor(getForeground());
-
-                g.drawString(text, (int)width - (TICKWIDTH + (int)textWidth + TICKWIDTHBORDER), (int)((drawAt + (tickHeight + ((int)ascent) / 2)) - YOFFSET));
-                tickLoc -= tickHeight;
-                drawValue = drawValue + drawValueStep;
+                g.drawString(label,getWidth()-TICKWIDTH-TICKWIDTHBORDER-metrics.stringWidth(label),y+(metrics.getAscent()-metrics.getDescent())/2);
             }
-
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Unexpected Exception", e);
-        }
+        } finally { g.dispose(); }
+    }
+    @Override public Dimension getPreferredSize() {
+        FontMetrics metrics=getFontMetrics(renderingFont==null?DEFAULT_FONT:renderingFont);
+        int width=0;
+        if(chart!=null && renderingFont!=null) for(double value:tickValues())
+            width=Math.max(width,metrics.stringWidth(java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()));
+        maxTextWidth=width;
+        return new Dimension(width+TICKWIDTH+TICKWIDTHBORDER+horizontalSpacer,10);
     }
 
     public int getNorthernBuffer() {
@@ -146,7 +112,7 @@ public class YAxis extends JPanel {
 
 
     public int getMaxValue() {
-        return (int)maxValue;
+        return (int)(chart==null?maxValue:chart.getMaxYVal()/scaler);
     }
 
     public void setDynamicWidth(boolean dynamicWidth) {
@@ -188,11 +154,19 @@ public class YAxis extends JPanel {
     }
 
 
-        public List<Integer> getTickLocations() {
-            return tickLocations;
-        }
+    public List<Integer> getTickLocations() {
+        List<Integer> result=new ArrayList<>();
+        if(chart!=null) for(double value:tickValues()) result.add(chart.axisY(value*scaler));
+        return java.util.Collections.unmodifiableList(result);
+    }
+
+    public void setMaximumFractionDigits(int digits) {
+        if(digits<0 || digits>6) throw new IllegalArgumentException("Axis precision must be between zero and six decimal places");
+        maximumFractionDigits=digits; revalidate(); repaint();
+    }
 
     public void setScaler(double scaler) {
+        if(!Double.isFinite(scaler) || scaler<=0) throw new IllegalArgumentException("Axis scaler must be finite and positive");
         this.scaler = scaler;
     }
 

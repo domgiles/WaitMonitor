@@ -101,11 +101,11 @@ public class AreaChart extends BaseChart {
             }
 
             if (isDynamicallyReset()) {
-                if (firstEntriesValue == getMaxYVal().intValue()) {
+                if (firstEntriesValue >= getMaxYVal()) {
                     setMaxYVal(0d);
                     long pointInTimeVal = 0;
-                    for (int i = 0; i < dataSets.get(0).size(); i++) {
-                        pointInTimeVal = dataSets.get(dataSets.size() - 1).get(i);
+                    for (long retained : dataSets.get(dataSets.size() - 1)) {
+                        pointInTimeVal = retained;
                         setMaxYVal((getMaxYVal() < pointInTimeVal) ? pointInTimeVal : getMaxYVal());
                     }
                 }
@@ -134,8 +134,7 @@ public class AreaChart extends BaseChart {
                 ((Graphics2D)g).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 for (LinkedList<Long> data : Iterables.reverse(dataSets)) { // draw biggest first
                     Shape graphShape = createGraphShape(data);
-                    BufferedImage graphImage = colourGraph(g, graphShape, getChartForegroundColors()[colorCode--]);
-                    g.drawImage(graphImage, 0, 0, null);
+                    paintSeries((Graphics2D)g,graphShape,getChartForegroundColors()[colorCode--]);
                 }
                 drawDecoration((Graphics2D)g);
             }

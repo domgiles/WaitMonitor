@@ -154,9 +154,6 @@ public class Chart extends JPanel {
 
 
     public void putData(Long[] data) throws Exception {
-        if (isDrawingYAxisTicks()) {
-            baseChart.setTickMarkers(yAxis.getTickLocations());
-        }
         baseChart.putData(data);
         yAxis.revalidate();
         yAxis.repaint();
@@ -166,6 +163,15 @@ public class Chart extends JPanel {
 
     public void addNewSeries(String label) {
         baseChart.addNewSeries(label);
+    }
+
+    int axisY(double value) {
+        return javax.swing.SwingUtilities.convertPoint(baseChart,0,(int)Math.round(baseChart.valueToY(value)),yAxis).y;
+    }
+    java.util.List<Integer> gridTickLocations() {
+        java.util.List<Integer> result=new java.util.ArrayList<>();
+        if(yAxis!=null) for(double value:yAxis.tickValues()) result.add((int)Math.round(baseChart.valueToY(value*yAxis.getScaler())));
+        return result;
     }
 
     public void paintChart() {

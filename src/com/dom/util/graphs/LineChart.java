@@ -44,7 +44,7 @@ public class LineChart extends BaseChart {
         gp.moveTo(xLoc, yEnd);
         double yValue = 0;
         for (long value : graphData) {
-            yValue = yEnd - (value * ratio);
+            yValue = valueToY(value);
             gp.lineTo(xLoc, yValue);
             xLoc += spacer;
         }
@@ -99,11 +99,11 @@ public class LineChart extends BaseChart {
 
         pointer = 0;
         if (isDynamicallyReset()) {
-            if (firstEntriesValue == getMaxYVal().intValue()) {
+            if (firstEntriesValue >= getMaxYVal()) {
                 setMaxYVal(0d);
                 long pointInTimeVal = 0;
-                for (int i = 0; i < dataSets.get(0).size(); i++) {
-                    pointInTimeVal = dataSets.get(dataSets.size() - 1).get(i);
+                for (long retained : dataSets.get(dataSets.size() - 1)) {
+                    pointInTimeVal = retained;
                     setMaxYVal((getMaxYVal() < pointInTimeVal) ? pointInTimeVal : getMaxYVal());
                 }
             }
@@ -122,8 +122,7 @@ public class LineChart extends BaseChart {
 
         int colorCode = 0;
         ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        BufferedImage graphImage = (BufferedImage) this.createImage(getSize().width, getSize().height);
-        Graphics2D g2 = graphImage.createGraphics();
+        Graphics2D g2 = (Graphics2D)g;
         g2.setColor(getChartBackgroundColor());
         g2.fillRect(0, 0, width, height);
         BasicStroke stroke = new BasicStroke(Math.abs(3.0f * ((float) height / 150.0f)));
@@ -135,7 +134,6 @@ public class LineChart extends BaseChart {
             g2.draw(graphShape);
 
         }
-        g.drawImage(graphImage, 0, 0, null);
         drawDecoration((Graphics2D) g);
     }
 

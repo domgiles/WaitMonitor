@@ -176,7 +176,7 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
 
         width = getSize().width;
         height = getSize().height;
-        spacer = ((float) (this.getSize().width - (hborder * 2)) / (float) (xAxisItemCount - 1));
+        spacer = ((float) (this.getSize().width - (hborder * 2)) / (float) Math.max(1,xAxisItemCount - 1));
     }
 
     public static Color[] getColorArray(int size) {
@@ -192,7 +192,7 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
     protected Shape createGraphShape(LinkedList<Long> graphData) {
 
         float xLoc = hborder;
-        float yEnd = height - vborder;
+        float yEnd = getHeight() - vborder - 1;
         GeneralPath gp = new GeneralPath();
         float yMax = 0;
         float yMin = Float.MAX_VALUE;
@@ -201,7 +201,7 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
             float yValue = 0;
             synchronized (graphData) {
                 for (long value : graphData) {
-                    yValue = yEnd - (value * (float) ratio);
+                    yValue = (float)valueToY(value);
                     yMax = Math.max(yValue, yMax);
                     yMin = Math.min(yValue, yMax);
                     gp.lineTo(xLoc, yValue);
@@ -216,8 +216,14 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
         return gp;
     }
 
+    /** The same plot transform is used for data, grid ticks and reference lines. */
+    protected double valueToY(double value) {
+        double maximum=getMaxYVal()>0 ? getMaxYVal() : 1;
+        return getHeight()-vborder-1-value*Math.max(0,getHeight()-1-2*vborder)/maximum;
+    }
+
     protected void calcRatios() {
-        ratio = ((double) (height - (vborder * 2))) / ((getMaxYVal() == 0) ? 1d : getMaxYVal());
+        ratio = ((double) Math.max(0,height - 1 - (vborder * 2))) / ((getMaxYVal() == 0) ? 1d : getMaxYVal());
         drawingRatio = ((double) (height - (vborder * 2))) / 75d;  // Where the hell is 75d from?
     }
 
@@ -315,29 +321,32 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
         int yValue = 0;
         int height = this.getHeight();
         int width = this.getWidth();
-        int halfHeight = height / 2;
+        int halfHeight = (int)Math.round(valueToY(getMaxYVal()/2));
         int offSetHeight = (height - vborder) - 1;
         int offSetWidth = ((width - hborder)) - 1; // + (int)(2 * drawingRatio)) -4;
         g.setColor(gridColor);
-        g.drawLine(hborder, vborder, hborder, height - vborder);
-        g.drawLine(offSetWidth, vborder, offSetWidth, height - vborder);
+        g.drawLine(hborder, vborder, hborder, offSetHeight);
+        g.drawLine(offSetWidth, vborder, offSetWidth, offSetHeight);
         g.setStroke(DASHED_LINE);
         g.drawLine(hborder, 0 + vborder, offSetWidth, 0 + vborder);
         g.drawLine(hborder, offSetHeight, offSetWidth, offSetHeight);
         if (draw50percentile) {
             g.drawLine(hborder, halfHeight, offSetWidth, halfHeight);
         }
-        float yEnd = height - vborder;
+        float yEnd = getHeight() - vborder - 1;
 
-        if (tickMarkers != null) {
-            for (Integer tickmarker : tickMarkers) {
+        Chart owner=(Chart)javax.swing.SwingUtilities.getAncestorOfClass(Chart.class,this);
+        java.util.List<Integer> markers=owner!=null && owner.isDrawingYAxisTicks() ? owner.gridTickLocations() : tickMarkers;
+        if (markers != null) {
+            for (Integer tickmarker : markers) {
                 g.drawLine(hborder, tickmarker, offSetWidth, tickmarker);
             }
         }
 
         if (isdrawingAdditionalValueLines) {
             for (Map.Entry<String, Integer> e : additionalValueLines.entrySet()) {
-                yValue = (int) (yEnd - ((Integer) e.getValue() * ratio));
+                yValue = (int)Math.round(valueToY(e.getValue()));
+                if(e.getValue()<0 || e.getValue()>getMaxYVal()) continue;
                 g.drawLine(hborder, yValue, offSetWidth, yValue);
                 drawLineText(g, e.getKey(), yValue);
             }
@@ -638,6 +647,16 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
         chartStrokeThickness = st;
     }
 
+    /** Swing already double-buffers the component; avoid one full-size image per series. */
+    protected void paintSeries(Graphics2D graphics,Shape shape,Color color) {
+        setColourProfile(color);
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.setStroke(new BasicStroke(Math.max(0.1f,chartStrokeThickness*(float)drawingRatio)));
+        graphics.setColor(clrHi); graphics.draw(shape);
+        graphics.setPaint(new GradientPaint(0,0,clrHi,0,Math.max(1,getHeight()),clrLo));
+        graphics.fill(shape);
+    }
+
     public BufferedImage colourGraph(Graphics g, Shape shape, Color color) {
         setColourProfile(color);
         BufferedImage graphImage = createClipImage(shape, (Graphics2D) g);
@@ -650,10 +669,9 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
             g2.draw(shape);
             g2.setPaint(new GradientPaint(0, 0, clrHi, 0, height, clrLo));
             g2.fill(shape);
-            g2.dispose();
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Fail!!", e);
-        }
+            } catch (Exception e) {
+            logger.log(Level.SEVERE, "Unable to colour graph", e);
+        } finally { g2.dispose(); }
         return graphImage;
     }
 
@@ -678,14 +696,14 @@ public abstract class BaseChart extends JPanel implements Runnable, ComponentLis
         }
     }
 
-    @Override
-    public void paint(Graphics g) {
-        super.paint(g);
-        try {
-            paintChart(g);
-        } catch (Exception e) {
-            logger.log(Level.FINE, "Unable to draw the chart correctly", e);
-        }
+    @Override protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        calculateOffsets(); calcRatios();
+        if(width<=0 || height<=0) return;
+        Graphics2D copy=(Graphics2D)graphics.create();
+        try { paintChart(copy); }
+        catch(Exception failure) { logger.log(Level.FINE,"Unable to draw chart",failure); }
+        finally { copy.dispose(); }
     }
 
     //    public void paint(Graphics g) {

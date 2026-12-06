@@ -56,7 +56,12 @@ public class AnalysisThread implements Runnable {
     }
 
     public Connection getAndValidateConnection(Connection connection) throws Exception {
-        if (connection != null && !connection.isClosed() && connection.isValid(1)) return connection;
+        if (connection != null) {
+            // A one-second ping can fail under workload even while the session is usable.
+            // Actual monitoring queries have deadlines and feed the normal recovery path.
+            if(!connection.isClosed()) return connection;
+            logger.fine("Replacing a closed monitoring connection");
+        }
         closeConnection(connection);
         connected = false;
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Monitoring stopped");
@@ -78,9 +83,7 @@ public class AnalysisThread implements Runnable {
     }
 
     private void closeConnection(Connection connection) {
-        if (connection == null) return;
-        try { connection.close(); }
-        catch (SQLException e) { com.dom.waitmonitor.ErrorReporter.report(logger,Level.FINE,"Unable to close monitoring connection",e); }
+        ConnectionCleanup.close(connection,logger);
     }
 
     private void resetBaselines() { calculator.reset(); }
