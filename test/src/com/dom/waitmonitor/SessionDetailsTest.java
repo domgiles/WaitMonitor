@@ -56,7 +56,7 @@ class SessionDetailsTest {
     @Test void readOnlySqlUsesFixedFontAndDifferentStylesForKeywordsLiteralsAndComments() throws Exception {
         SwingUtilities.invokeAndWait(()->{
             JTextPane pane=(JTextPane)SessionDetailsDialog.sqlPane("select 'from' -- select\nfrom dual").getViewport().getView();
-            assertFalse(pane.isEditable()); assertEquals(11,pane.getFont().getSize());
+            assertFalse(pane.isEditable()); assertEquals(12,pane.getFont().getSize());
             assertEquals(java.awt.Font.MONOSPACED,pane.getFont().getFamily());
             StyledDocument document=pane.getStyledDocument();
             Object keyword=document.getCharacterElement(0).getAttributes().getAttribute(StyleConstants.Foreground);

@@ -16,7 +16,7 @@
     </xsd:annotation>
     <xsd:complexType>
       <xsd:sequence>
-        <xsd:element ref="MonitoredDatabase" maxOccurs="unbounded"/>
+        <xsd:element ref="MonitoredDatabase" minOccurs="0" maxOccurs="unbounded"/>
       </xsd:sequence>
       <xsd:attribute name="Title" default="Wait Monitor" type="xsd:string"/>
     </xsd:complexType>

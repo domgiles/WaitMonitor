@@ -15,7 +15,7 @@ class ConfigurationSafetyTest {
     private WaitMonitor configuration() {
         WaitMonitor config=new WaitMonitor();
         MonitoredDatabase database=new MonitoredDatabase();
-        database.setDisplayName("Production Ω");
+        database.setDisplayName("Production \u03a9");
         database.setUsername("monitor");
         database.setPassword("dummy-password");
         database.setConnectString("//unused/service");
@@ -67,7 +67,7 @@ class ConfigurationSafetyTest {
         }
         WaitMonitorFactory.saveCPUMonitorFactory(configuration(),file.toFile());
         WaitMonitor loaded=new WaitMonitorFactory().getCPUMonitorFactory(file.toFile());
-        assertEquals("Production Ω",loaded.getMonitoredDatabase().get(0).getDisplayName());
+        assertEquals("Production \u03a9",loaded.getMonitoredDatabase().get(0).getDisplayName());
         if(permissions!=null) assertEquals(permissions,Files.getPosixFilePermissions(file));
     }
     @Test void malformedEncryptedPasswordsFailBeforeAnyRewrite() {

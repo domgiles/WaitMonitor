@@ -136,6 +136,12 @@ throwables in normal logging, retention of the cause in debug mode, and actual
 headless startup with a missing configuration file both with and without `-debug`.
 They verify nonzero exit status and absence of splash/HeadlessException errors.
 
+Desktop tests paint the overview, page and small views in both looks from made-up
+samples, without a display, and cover adding, replacing and removing databases in
+the configuration file, one database stopping without affecting another, chart
+history and gaps, the `--small` corners and the remembered appearance. Dialogs and
+the main window itself need a display and aren't covered.
+
 Recording-worker tests cover unique names for repeated timestamp prefixes,
 Swing responsiveness during blocked file opening, background writer ownership,
 shutdown cleanup, stopped writes after disk errors, failed-start cleanup and

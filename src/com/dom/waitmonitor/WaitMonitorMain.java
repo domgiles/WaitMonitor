@@ -5,19 +5,10 @@ import com.dom.waitmonitor.jaxb.MonitoredDatabase;
 import com.dom.waitmonitor.jaxb.ObjectFactory;
 import com.dom.waitmonitor.jaxb.WaitMonitor;
 
-import java.awt.Dimension;
-import java.awt.Frame;
-import java.awt.Rectangle;
-import java.awt.Toolkit;
-import java.awt.Window;
-
 import java.io.File;
-
-import java.net.URL;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.JFrame;
@@ -38,7 +29,7 @@ public class WaitMonitorMain {
         CONNECTSTRING,
         DISPLAYNAME,
         CREDENTIALS_FILE,
-        ENABLE_ASH, TERMINAL, MONITOR, ASCII;
+        ENABLE_ASH, TERMINAL, MONITOR, ASCII, SMALL, CONFIG_CHOSEN;
 
     }
 
@@ -51,7 +42,11 @@ public class WaitMonitorMain {
         boolean terminal=parameters.containsKey(CommandLineOptions.TERMINAL);
         if(terminal && System.console()==null)
             throw new ConfigurationException("Terminal mode needs an interactive terminal. Run the packaged launcher directly without redirecting input/output.");
+        String small=(String)parameters.get(CommandLineOptions.SMALL);
+        if(terminal && small!=null) throw new ConfigurationException("Choose either --terminal or --small.");
+        WaitMonitorFrame.Corner corner=small==null ? null : WaitMonitorFrame.Corner.named(small);
         WaitMonitor wm = null;
+        File file = null;
         if ((parameters.get(CommandLineOptions.USERNAME) != null) ||
                 (parameters.get(CommandLineOptions.PASSWORD) != null) ||
                 (parameters.get(CommandLineOptions.CONNECTSTRING) != null) ||
@@ -76,8 +71,9 @@ public class WaitMonitorMain {
             WaitMonitorFactory.validateConfiguration(wm);
             WaitMonitorFactory.encryptPasswords(wm);
         } else {
-            WaitMonitorFactory wmf = new WaitMonitorFactory();
-            wm = wmf.getCPUMonitorFactory(new File((String)parameters.get(WaitMonitorMain.CommandLineOptions.CONFIGFILE)));
+            file = new File((String)parameters.get(WaitMonitorMain.CommandLineOptions.CONFIGFILE));
+            wm = terminal ? new WaitMonitorFactory().getCPUMonitorFactory(file)
+                    : desktopConfiguration(file,parameters.containsKey(CommandLineOptions.CONFIG_CHOSEN));
         }
 
         logger.fine("Parsed XML for WaitMonitor");
@@ -86,8 +82,9 @@ public class WaitMonitorMain {
         logger.fine("Number of databases to monitor = " + numberOfCharts);
 
         final WaitMonitor configuration = wm;
-        AshConsent consent=new AshConsent(java.nio.file.Paths.get(System.getProperty("waitmonitor.state.dir",
-                System.getProperty("user.home")+File.separator+".waitmonitor"),"ash-consents.properties"));
+        java.nio.file.Path state=java.nio.file.Paths.get(System.getProperty("waitmonitor.state.dir",
+                System.getProperty("user.home")+File.separator+".waitmonitor"));
+        AshConsent consent=new AshConsent(state.resolve("ash-consents.properties"));
         String target=(String)parameters.get(CommandLineOptions.ENABLE_ASH);
         MonitoredDatabase confirmed=target==null ? null : AshConsent.target(configuration,target);
         if(confirmed!=null) {
@@ -112,72 +109,40 @@ public class WaitMonitorMain {
                 (String)parameters.get(CommandLineOptions.MONITOR),parameters.containsKey(CommandLineOptions.ASCII));
             dashboard.run();
             System.exit(0);
-        } else SwingStartup.run(() -> showApplication(configuration,consent,confirmed));
+        } else {
+            DatabaseStore store=new DatabaseStore(file==null ? null : file.toPath(),configuration.getTitle());
+            AppSettings settings=new AppSettings(state.resolve("preferences.properties"));
+            boolean systemDark=settings.appearance()==Theme.Appearance.SYSTEM && Theme.systemIsDark();
+            SwingStartup.run(() -> showApplication(configuration,store,settings,systemDark,consent,confirmed,corner));
+        }
     }
 
-    private void showApplication(WaitMonitor wm,AshConsent consent,MonitoredDatabase confirmed) throws Exception {
-        int numberOfCharts = wm.getMonitoredDatabase().size();
-        setMyLookAndFeel();
-        SplashWindow splashFrame = null;
-        URL imageURL = WaitMonitorMain.class.getClassLoader().getResource("images/databasetimesplash.png");
-        if (imageURL != null) {
-            splashFrame = new SplashWindow(new Frame(), Toolkit.getDefaultToolkit().createImage(imageURL));
-            splashFrame.display();
-        } else {
-            logger.log(Level.SEVERE, "Splash image not found");
-        }
-
-        WaitMonitorFrame wmf = new WaitMonitorFrame(wm, splashFrame,consent,confirmed);
+    private void showApplication(WaitMonitor wm,DatabaseStore store,AppSettings settings,boolean systemDark,AshConsent consent,
+                                 MonitoredDatabase confirmed,WaitMonitorFrame.Corner corner) {
+        Theme.apply(settings.appearance(),systemDark);
+        WaitMonitorFrame wmf = new WaitMonitorFrame(wm,store,settings,systemDark,consent,confirmed);
         try {
             Runtime.getRuntime().addShutdownHook(new Thread(wmf::shutdownMonitoring, "waitmonitor-shutdown-hook"));
-            if (splashFrame != null) wmf.addConnectionListener(splashFrame);
-            // Include the actual toolbar, headings and platform window decorations.
-            wmf.pack();
-            wmf.setSize(950,wmf.getHeight());
-            wmf.setTitle(wm.getTitle());
             wmf.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+            if(corner!=null) { wmf.setCorner(corner); wmf.setSmall(true); }
             wmf.startMonitoring();
-            centerAndShow(wmf);
+            wmf.open();
             wmf.exitApplicationOnClose();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             wmf.dispose();
             throw e;
-        } finally {
-            if (splashFrame != null) {
-                Window owner = splashFrame.getOwner();
-                splashFrame.dispose();
-                if (owner != null) owner.dispose();
-            }
-        }
-
-    }
-
-    private void setMyLookAndFeel() {
-
-        if (System.getProperties().getProperty("os.name").equals("Mac OS X")) {
-            System.setProperty("com.apple.mrj.application.apple.menu.about.name", "WaitMonitor");
         }
     }
 
-
-    public static void centerAndShow(Window aWindow) {
-        //aWindow.pack();
-        Rectangle screenBounds=aWindow.getGraphicsConfiguration().getBounds();
-        java.awt.Insets screenInsets=Toolkit.getDefaultToolkit().getScreenInsets(aWindow.getGraphicsConfiguration());
-        Dimension screen=new Dimension(screenBounds.width-screenInsets.left-screenInsets.right,
-                screenBounds.height-screenInsets.top-screenInsets.bottom);
-        Dimension window = aWindow.getSize();
-        if (window.height > screen.height) {
-            window.height = screen.height;
+    /** On the desktop, a first run needs no configuration file: databases can be added from the window. */
+    static WaitMonitor desktopConfiguration(File file,boolean chosen) throws Exception {
+        if(!chosen && !file.exists()) {
+            WaitMonitor empty=new ObjectFactory().createWaitMonitor();
+            empty.setTitle("Database Time Monitor");
+            return empty;
         }
-        if (window.width > screen.width) {
-            window.width = screen.width;
-        }
-        aWindow.setSize(window);
-        int xCoord = screenBounds.x+screenInsets.left+(screen.width / 2 - window.width / 2);
-        int yCoord = screenBounds.y+screenInsets.top+(screen.height / 2 - window.height / 2);
-        aWindow.setLocation(xCoord, yCoord);
-        aWindow.setVisible(true);
+        WaitMonitor configuration=ConfigurationXml.read(file.toPath());
+        return configuration.getMonitoredDatabase().isEmpty() ? configuration : new WaitMonitorFactory().getCPUMonitorFactory(file);
     }
 
     public static void main(String[] args) {
@@ -202,6 +167,8 @@ public class WaitMonitorMain {
             if(cl.hasOption("ascii")) commandLineParameters.put(CommandLineOptions.ASCII,true);
             if(cl.hasOption("monitor")) commandLineParameters.put(CommandLineOptions.MONITOR,cl.getOptionValue("monitor"));
 
+            if(cl.hasOption("small")) commandLineParameters.put(CommandLineOptions.SMALL,cl.getOptionValue("small","bottom-right"));
+
             if (cl.hasOption("h")) {
                 printHelp(options);
                 System.exit(0);
@@ -209,6 +176,7 @@ public class WaitMonitorMain {
 
                 if (cl.hasOption("c")) {
                     commandLineParameters.put(CommandLineOptions.CONFIGFILE, cl.getOptionValue("c"));
+                    commandLineParameters.put(CommandLineOptions.CONFIG_CHOSEN, true);
                 } else {
                     commandLineParameters.put(CommandLineOptions.CONFIGFILE, DEFAULTCONFIGFILE);
                 }
@@ -270,6 +238,9 @@ public class WaitMonitorMain {
         options.addOption(new Option("cl","cl",false,"alias for --terminal"));
         options.addOption(new Option(null,"monitor",true,"initial monitor DisplayName in terminal mode"));
         options.addOption(new Option(null,"ascii",false,"use ASCII chart graphics in terminal mode"));
+        Option small=Option.builder().longOpt("small").optionalArg(true).numberOfArgs(1).argName("corner")
+                .desc("start as a small window in a corner of the screen: top-left, top-right, bottom-left or bottom-right (the default)").get();
+        options.addOption(small);
         options.addOption(option4);
         options.addOption(option5);
         options.addOption(option6);

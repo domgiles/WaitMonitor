@@ -28,7 +28,10 @@ class DistributionTests(unittest.TestCase):
                 names = set(archive.namelist())
                 self.assertIn('dbtimemonitor/bin/databases.example.xml', names)
                 self.assertIn('dbtimemonitor/README.md', names)
-                self.assertIn('dbtimemonitor/docs/images/database-overview.png', names)
+                self.assertIn('dbtimemonitor/docs/images/terminal-overview.png', names)
+                for path in (ROOT / 'docs/guide').rglob('*'):
+                    if path.suffix in ('.md', '.png'):
+                        self.assertIn(f'dbtimemonitor/{path.relative_to(ROOT).as_posix()}', names)
                 self.assertIn('dbtimemonitor/lib/waitmonitor.jar', names)
                 self.assertIn('dbtimemonitor/BUILD-INFO.json', names)
                 self.assertTrue(all(name.startswith('dbtimemonitor/') for name in names))

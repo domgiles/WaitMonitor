@@ -21,7 +21,7 @@ import javax.xml.bind.annotation.XmlType;
  *   &lt;complexContent&gt;
  *     &lt;restriction base="{http://www.w3.org/2001/XMLSchema}anyType"&gt;
  *       &lt;sequence&gt;
- *         &lt;element ref="{http://www.dominicgiles.com/waitmonitor}MonitoredDatabase" maxOccurs="unbounded"/&gt;
+ *         &lt;element ref="{http://www.dominicgiles.com/waitmonitor}MonitoredDatabase" maxOccurs="unbounded" minOccurs="0"/&gt;
  *       &lt;/sequence&gt;
  *       &lt;attribute name="Title" type="{http://www.w3.org/2001/XMLSchema}string" default="Wait Monitor" /&gt;
  *     &lt;/restriction&gt;
@@ -38,7 +38,7 @@ import javax.xml.bind.annotation.XmlType;
 @XmlRootElement(name = "WaitMonitor")
 public class WaitMonitor {
 
-    @XmlElement(name = "MonitoredDatabase", required = true)
+    @XmlElement(name = "MonitoredDatabase")
     protected List<MonitoredDatabase> monitoredDatabase;
     @XmlAttribute(name = "Title")
     protected String title;

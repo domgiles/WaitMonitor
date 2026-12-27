@@ -112,15 +112,15 @@ class SessionActivityTest {
         assertTrue(query.get(0).contains("ROWNUM<=20")); assertTrue(query.get(0).contains("session_state='ON CPU'"));
         assertFalse(query.get(0).contains("dba_hist"));
     }
-    @Test void rendererUsesExistingColoursAndTooltipWithoutTextInsideBars() throws Exception {
+    @Test void rendererUsesThemeColoursAndTooltipWithoutTextInsideBars() throws Exception {
         SwingUtilities.invokeAndWait(()->{
             SessionView.ActivityRenderer renderer=new SessionView.ActivityRenderer();
             Map<String,Long> activity=new LinkedHashMap<>(); activity.put("CPU",3L); activity.put("User I/O",1L);
             renderer.getTableCellRendererComponent(new JTable(),new SessionActivity("1","42","sql",activity),false,false,0,0);
             renderer.setSize(104,20); BufferedImage image=new BufferedImage(104,20,BufferedImage.TYPE_INT_RGB);
             Graphics2D graphics=image.createGraphics(); renderer.paint(graphics); graphics.dispose();
-            assertEquals(WaitEventKeyFrame.barColours.get("CPU").getRGB(),image.getRGB(20,10));
-            assertEquals(WaitEventKeyFrame.barColours.get("User I/O").getRGB(),image.getRGB(90,10));
+            assertEquals(Theme.wait("CPU").getRGB(),image.getRGB(20,10));
+            assertEquals(Theme.wait("User I/O").getRGB(),image.getRGB(90,10));
             assertTrue(renderer.getToolTipText().contains("CPU: 3 samples (75%)"));
         });
     }
