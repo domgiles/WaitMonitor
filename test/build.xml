@@ -32,7 +32,8 @@
     </target>
     <target name="lint" description="Compile production sources with deprecation and unchecked warnings">
         <mkdir dir="${test.output}/lint"/>
-        <javac release="${javac.release}" srcdir="src" destdir="${test.output}/lint" includeantruntime="false" encoding="UTF-8">
+        <!-- US-ASCII on purpose: an IDE may compile with another encoding, so source text uses \u escapes. -->
+        <javac release="${javac.release}" srcdir="src" destdir="${test.output}/lint" includeantruntime="false" encoding="US-ASCII">
             <classpath refid="test.dependencies"/>
             <compilerarg value="-Xlint:deprecation,unchecked"/>
         </javac>

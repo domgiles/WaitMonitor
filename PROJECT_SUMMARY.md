@@ -8,12 +8,12 @@ This summary describes the checked-in source and build configuration. It does no
 
 ## Monitoring and display
 
-- Each configured database has its own `AnalysisThread` for connection management and polling, plus a `WaitChart` panel and update thread.
+- Each configured database has its own `AnalysisThread` for connection management and polling, owned by a `DatabaseMonitor` with its own worker group, so databases can be added and removed while the rest keep running.
 - Queries read non-idle events from `V$SYSTEM_EVENT`, CPU time from `V$SYS_TIME_MODEL`, and CPU information from `V$OSSTAT` or `V$PARAMETER`, depending on platform.
 - Successive cumulative samples are used to calculate interval changes, normalized by actual elapsed monotonic time. Raw cumulative values are subtracted before time rates are rounded. Table wait counts are interval counts, so single waits remain visible at longer refresh intervals.
 - The event table contains up to nine currently active wait events plus a synthetic CPU Time entry when CPU time is nonzero. Wait events with both zero wait count and zero time are omitted before selecting the top nine; count-only activity is retained. An idle interval leaves the table empty, even when events were active previously. Chart and CSV class values are unaffected. Its percentages use the sum of those displayed entries, rather than all database time.
-- The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. The custom chart is `com.dom.util.graphs.Chart`, included in this repository.
-- Charts are configured for 120 ticks. This is a rolling display, not a persistent historical database.
+- The area chart displays CPU time and eleven wait classes, with a CPU-core reference line. It is drawn by `WaitHistoryChart`.
+- Charts keep the last 120 samples. This is a rolling display, not a persistent historical database.
 - Oracle version branches use foreground-specific counters on version 11 and later when Foreground Only is selected. The version 10-and-earlier branch uses combined counters regardless of that preference. These branches do not constitute a tested compatibility guarantee.
 
 A complete poll now reads event counters and CPU counters once, derives class
@@ -27,9 +27,9 @@ records retain long-valued rates; chart inputs saturate at the integer limit.
 
 ## Controls and preferences
 
-The main window provides Record, Key, and Preferences controls. Key opens a colour legend for the wait classes.
+The header holds Preferences, the white/black switch, Small window and Record. The list on the left selects all databases or one; Add, Edit and Remove change `databases.xml` through `DatabaseStore` as well as the display. Legends beside the charts show the wait classes in use.
 
-Preferences allow a refresh interval of 1–10 seconds, automatic Y-axis rescaling, and selection of foreground-only or combined foreground/background events. The main window starts with a two-second interval, automatic rescaling enabled, and foreground-only monitoring. Preferences notify listeners when changed and are held in memory; they are not saved between runs.
+Preferences allow a refresh interval of 1–10 seconds, automatic Y-axis rescaling, and selection of foreground-only or combined foreground/background events. The main window starts with a two-second interval, automatic rescaling enabled, and foreground-only monitoring. These are held in memory and not saved between runs. The appearance (white, black or match the system) is saved in `~/.waitmonitor/preferences.properties`.
 
 Record writes sampled CPU and wait-class values to a timestamped `waits*.csv` file in the working directory. Pressing Record again stops recording and closes the file. Each recording has one header, followed by at most one row per monitor per completed reading. Disconnected monitors and already-recorded snapshots are skipped; timestamps identify measurement completion rather than recording-loop time. Gaps in a recording therefore indicate unavailable readings. Every row starts with the monitor's `DisplayName` and timestamp, then twelve metric values. Names containing commas, quotes or line breaks are CSV-escaped. There is no connection-string preamble or trailing comma.
 
@@ -45,8 +45,8 @@ Existing recordings retain their original format; newly started recordings use t
 
 Constructing a monitor, chart panel or main frame does not start background work.
 `WaitMonitorMain` explicitly calls `startMonitoring()` after frame initialization.
-`WorkerGroup` owns a fixed set of named executor tasks for polling, chart updates
-and recording. It stops all tasks before waiting, and shares one five-second
+Each `DatabaseMonitor` has a `WorkerGroup` for its polling, and the frame has one for
+recording. A group owns a fixed set of named executor tasks. It stops all tasks before waiting, and shares one five-second
 shutdown deadline across the group. Disposing the main frame starts cleanup off
 the Swing event thread and disposes auxiliary windows. A JVM shutdown hook also
 requests the same cleanup; forced process termination cannot run that hook.
@@ -86,15 +86,17 @@ All application classes are under `src/com/dom/waitmonitor/`.
 
 | Component | Responsibility |
 | --- | --- |
-| `WaitMonitorMain` | Entry point, command-line parsing, startup and splash screen |
-| `WaitMonitorFrame` | Main window, database panels, preferences and recording |
+| `WaitMonitorMain` | Entry point, command-line parsing and startup |
+| `WaitMonitorFrame` | Main window, full size or small; adding and removing databases; recording |
+| `DatabaseMonitor` | One database: its workers, latest sample and chart history |
+| `DatabaseStore` | Adds, replaces and removes databases in the configuration file |
+| `DatabaseDialog` | Adding or editing a database, with a connection test |
+| `DatabaseStrip`, `DatabasePage` | One database among the others, and on its own |
 | `WaitMonitorFactory` | Schema-validated XML loading, saving and password conversion |
-| `WaitChart` | Chart panel, event table and chart updates |
+| `WaitHistoryChart`, `WaitEventsTable` | Chart of active sessions by wait class, and the busiest wait events |
+| `Theme`, `Ui` | The white and black looks, and the shared controls |
+| `AppSettings` | The remembered appearance |
 | `Preference`, `PreferenceListener`, `PreferencesFrame` | In-memory settings, change notifications and settings dialog |
-| `WaitEventKeyFrame` | Wait-class colour legend window |
-| `MyWaitColumnRenderer`, `WaitTimeRenderer` | Table header and percentage-bar rendering |
-| `VerticalLabel`, `VerticalLabelUI` | Rotated labels |
-| `SplashWindow`, `ErrorPanel`, `ConnectionListener` | Startup display, error display and connection notifications |
 | `dbmonitor/AnalysisThread` | Runnable task for connections, polling, deltas and event aggregation |
 | `dbmonitor/MonitorConnections`, `dbmonitor/RetryPolicy` | Connection-local deadlines and controlled recovery |
 | `concurrent/WorkerGroup` | Explicit task startup, cancellation and bounded shutdown |
@@ -116,6 +118,7 @@ All application classes are under `src/com/dom/waitmonitor/`.
 -cs <connect string>   Oracle Net connection string, e.g. //server/service
 -d <display name>      Label for the monitored database
 -cf <credentials file> Oracle Cloud credentials location
+--small [corner]      Start as a small window: top-left, top-right, bottom-left or bottom-right (default)
 -debug                Include diagnostic error details and exception stack traces
 -h, --help            Display help
 ```
@@ -124,7 +127,7 @@ Supplying any of `-u`, `-p`, `-cs` or `-cf` selects a single database built from
 
 ### XML configuration
 
-The schema is `resources/schema/WaitMonitor.xsd`. The root uses the namespace `http://www.dominicgiles.com/waitmonitor`; `Title` is an attribute. At least one `MonitoredDatabase` is required by the schema.
+The schema is `resources/schema/WaitMonitor.xsd`. The root uses the namespace `http://www.dominicgiles.com/waitmonitor`; `Title` is an attribute. The schema allows a file with no `MonitoredDatabase`, which is what removing the last one leaves. The desktop also starts empty when the default file is missing; a file named with `-c` must exist, and terminal mode needs at least one database.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -316,7 +319,7 @@ Normal startup and background failure messages describe the problem and suggest
 what to check without printing exception stacks or raw driver diagnostics.
 Missing configuration files include the requested path, explain working-directory
 resolution and suggest `-c <filename>`. XML and configuration validation runs before
-the splash window opens. Authentication, missing privileges, connection failures
+the window opens. Authentication, missing privileges, connection failures
 and file access failures have specific messages. Startup failures retain a nonzero
 exit code; background failures retain their existing recovery policy.
 
@@ -334,12 +337,12 @@ legacy logging initializer.
 
 - A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
 - Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Recoverable polling failures now reconnect; non-retryable failures stop only that monitor. Normal shutdown cancels the worker group and waits up to five seconds.
-- Chart and table updates run on the Swing event-dispatch thread. Each chart worker waits for its update before scheduling another, preventing an accumulating UI queue. The table retains one completed sample while it is rendered.
-- Chart history is bounded by the 120-tick configuration. File recording is separate and must be enabled explicitly.
+- Chart and table updates run on the Swing event-dispatch thread. One Swing timer looks for new samples twice a second and redraws only what changed.
+- Chart history is bounded at 120 samples. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.
 - Build settings are in `build.properties`; the optional local release counter is separate under `.build/`. Neither constitutes a comprehensive release history.
 
-Startup configuration is loaded off the Swing thread; splash and main-window creation, showing and disposal run on its event-dispatch thread. Opening Preferences initializes its selected mode before attaching change listeners.
+Startup configuration is loaded off the Swing thread; main-window creation, showing and disposal run on its event-dispatch thread.
 
 ## ASH feature branch status
 
@@ -398,6 +401,9 @@ bounded and pending requests receive an error when monitoring stops. No AWR
 history, SQL execution, or session modification is performed by this feature.
 
 ## Self-contained build
+
+The desktop no longer uses `com.dom.util.graphs` or `VerticalFlowLayout`; they remain
+with their tests.
 
 The required chart, graph support, layout, constants and key/value utilities now
 compile from `src/com/dom/util`. They originated from SwingBench revision

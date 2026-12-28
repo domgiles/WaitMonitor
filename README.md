@@ -5,14 +5,24 @@ where Oracle Database time is being spent. Monitor several databases in one
 window, compare CPU activity with wait classes, and identify the wait events
 contributing to the load.
 
+Databases are added, changed and removed in the window itself, and it comes in a
+white and a black look. It also shrinks into a corner of the screen, to keep an eye
+on things while you work.
+
 The optional Sessions view shows recent Active Session History (ASH), with coloured
 bars representing each session's activity. Open a session to inspect its details
 and syntax-highlighted SQL without leaving the tool.
 
-![Database overview with CPU and wait-class activity](docs/images/database-overview.png)
+![Database overview with CPU and wait-class activity](docs/guide/images/all-databases.png)
+
+New here? [The guide](docs/guide/README.md) covers installing it, setting up your
+databases and finding your way around.
 
 ## Features
 
+- Add, edit and remove databases in the window, without editing a configuration file.
+- White and black looks, or whichever your system uses.
+- A small window for a corner of the screen, from the header or with `--small`.
 - Rolling CPU and wait-class charts for each monitored database, with a CPU-core reference line.
 - A table of the most active wait events, omitting entries with no activity.
 - Foreground-only or combined foreground/background monitoring, adjustable refresh intervals and automatic chart scaling.
@@ -35,15 +45,13 @@ java -version
 
 1. Download the ZIP from [GitHub Releases](https://github.com/domgiles/WaitMonitor/releases/latest) and unzip it.
 2. Keep the extracted `dbtimemonitor/bin` and `dbtimemonitor/lib` directories together.
-3. In `dbtimemonitor/bin`, copy `databases.example.xml` to `databases.xml` and edit the connection details.
-4. Start the application using the launcher for your platform.
+3. Start the application using the launcher for your platform.
+4. Choose **Add database…** and fill in the connection details.
 
 On macOS or Linux, from the extracted package directory:
 
 ```sh
 cd dbtimemonitor/bin
-cp databases.example.xml databases.xml
-# Edit databases.xml before starting the application.
 ./dbtimemonitor
 ```
 
@@ -53,8 +61,6 @@ On Windows, open Command Prompt in the extracted package directory:
 
 ```bat
 cd dbtimemonitor\bin
-copy databases.example.xml databases.xml
-rem Edit databases.xml before starting the application.
 dbtimemonitor.bat
 ```
 
@@ -65,9 +71,39 @@ configuration and CSV recordings are located there. To use a different configura
 ./dbtimemonitor -c /path/to/databases.xml
 ```
 
-## Configure your databases
+## Add and remove databases
 
-A minimal `databases.xml` looks like this:
+- **Add database…**, at the foot of the list, asks for a name, connect string,
+  username and password, and a wallet ZIP for Oracle Cloud. **Test connection**
+  tries them before you save.
+- To change or remove a database, select it and use **Edit…** or **Remove…**, or
+  right-click it in the list. Removing one takes it off the display and out of the
+  configuration file; the database itself isn't affected.
+
+Changes take effect at once, without interrupting the other databases, and are
+saved in `databases.xml` in the launcher's `bin` directory, or the file given with
+`-c`. Saving rewrites that file, so XML comments in it aren't kept. A database given
+on the command line with `-u`, `-p` and `-cs` is never saved.
+
+## Keep it in a corner of the screen
+
+**Small window** in the header shrinks the display into a corner of the screen; the
+same button there goes back to the full window. To start that way:
+
+```sh
+./dbtimemonitor --small
+./dbtimemonitor --small top-left
+```
+
+The corner can be `top-left`, `top-right`, `bottom-left` or `bottom-right`, which is
+the default.
+
+![The small window](docs/guide/images/small-window.png)
+
+## Edit the configuration file by hand
+
+Terminal mode needs a configuration file with at least one database, and you may
+prefer to prepare one yourself. Start from `databases.example.xml`. A minimal `databases.xml` looks like this:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -116,8 +152,9 @@ use the appropriate service alias in `ConnectString`.
 have the appropriate entitlement.** The application records acknowledgement;
 it does not verify licensing entitlement or change database pack settings.
 
-Sessions is disabled by default. To enable it for a configured monitor, add this
-element inside its `MonitoredDatabase` entry:
+Sessions is disabled by default. To enable it, tick **Show active sessions as well**
+when adding or editing the database; ticking it is your acknowledgement. In the
+configuration file, that's this element inside its `MonitoredDatabase` entry:
 
 ```xml
 <ActiveSessionHistory enabled="true" diagnosticsPackAcknowledged="true"/>
@@ -140,7 +177,7 @@ CLI acknowledgements.
 Select **Sessions** for the database to begin polling ASH; select **Overview** to
 pause ASH polling. Regular overview monitoring continues independently.
 
-![Sessions view with coloured activity bars](docs/images/session-activity.png)
+![Sessions view with coloured activity bars](docs/guide/images/sessions.png)
 
 Double-click a session row, click its SQL ID, or select a row and press **Enter**
 to open session details. Sampled SQL and current SQL appear separately when they
@@ -148,13 +185,17 @@ differ. A session may have ended since sampling, and SQL text may no longer be
 available in the shared pool. The tool explains these cases rather than querying
 AWR history. SQL display is limited to 262,144 characters.
 
-![Session details with highlighted SQL](docs/images/session-details.png)
+![Session details with highlighted SQL](docs/guide/images/session-details.png)
 
 ## Controls and troubleshooting
 
+- **All databases** shows a chart for each database; select one in the list for its
+  figures, a larger chart and more of its wait events.
+- Hold the pointer over a chart to read its values at that moment.
+- **Black** / **White** switches the look. **Preferences** can also match the system.
+  The choice is kept in `~/.waitmonitor/preferences.properties`.
+- **Preferences** also adjusts refresh rate, chart scaling and monitoring mode, for this run.
 - **Record** starts or stops CSV recording of CPU and wait-class samples.
-- **Colour key** explains the activity colours.
-- **Preferences** adjusts refresh rate, chart scaling and monitoring mode.
 - Closing the main window stops monitoring, performs cleanup and exits the application.
 
 Use `./dbtimemonitor -h` (or `dbtimemonitor.bat -h`) to list command-line options.
@@ -164,8 +205,8 @@ Add `-debug` to include exception details when troubleshooting:
 ./dbtimemonitor -c /path/to/databases.xml -debug
 ```
 
-If the default configuration is missing, create `bin/databases.xml` from the
-bundled example, or specify an absolute path with `-c`. For connection errors,
+A database shown as **Stopped** has a problem that trying again won't fix, such as
+a wrong password: choose **Edit…**, correct it and save. For connection errors,
 check the service name, network access, account status and monitoring privileges.
 If Sessions reports that Diagnostics Pack access is disabled, consult your DBA;
 the application does not enable it automatically.
@@ -187,7 +228,7 @@ GitHub requires you to sign in to download Actions artifacts.
 Each ZIP contains a `dbtimemonitor` directory with the launchers, runtime libraries,
 example configuration, this README and screenshots. `BUILD-INFO.json` records the
 application revision. Local `databases.xml`, recordings and logs
-are excluded. Copy the example configuration after extracting the ZIP.
+are excluded.
 
 CI uses Java 17, runs the regression tests and packaging checks, and builds in a
 clean staging directory. The required charting, layout and Oracle metadata

@@ -19,6 +19,8 @@ files = [(args.distribution / 'bin' / name, Path('bin') / name)
 files += [(path, Path('lib') / path.name) for path in sorted((args.distribution / 'lib').glob('*.jar'))]
 files += [(ROOT / 'README.md', Path('README.md'))]
 files += [(path, path.relative_to(ROOT)) for path in sorted((ROOT / 'docs/images').glob('*.png'))]
+files += [(path, path.relative_to(ROOT)) for pattern in ('*.md', 'images/*.png')
+          for path in sorted((ROOT / 'docs/guide').glob(pattern))]
 if not (args.distribution / 'lib/waitmonitor.jar').is_file():
     raise SystemExit('Missing deployed waitmonitor.jar; run ant deploy first')
 for source, _ in files:

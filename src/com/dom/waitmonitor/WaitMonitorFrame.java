@@ -1,367 +1,458 @@
 package com.dom.waitmonitor;
 
-
-import com.dom.util.layoutmanagers.VerticalFlowLayout;
-import com.dom.waitmonitor.dbmonitor.AnalysisThread;
 import com.dom.waitmonitor.concurrent.WorkerGroup;
-import com.dom.waitmonitor.jaxb.MonitoredDatabase;
-import com.dom.waitmonitor.jaxb.WaitMonitor;
-import com.jgoodies.forms.layout.CellConstraints;
-import com.jgoodies.forms.layout.FormLayout;
-
-import javax.swing.*;
+import com.dom.waitmonitor.jaxb.*;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
+import java.awt.event.*;
 import java.io.PrintWriter;
-import java.text.DateFormat;
-import java.util.List;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.*;
+import javax.swing.*;
 
+/**
+ * The main window: a header, the databases down the left, and either all of them or one of them on the right.
+ * The same window shrinks to a small one for a corner of the screen.
+ */
+public final class WaitMonitorFrame extends JFrame {
+    enum Corner {
+        TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT;
+        /** The corner named on the command line, such as bottom-right. */
+        static Corner named(String name) throws ConfigurationException {
+            for(Corner corner:values()) if(corner.name().equals(name.trim().toUpperCase(Locale.ROOT).replace('-','_'))) return corner;
+            throw new ConfigurationException("Unknown corner '"+name+"'. Use top-left, top-right, bottom-left or bottom-right.");
+        }
+    }
+    private static final Logger logger=Logger.getLogger(WaitMonitorFrame.class.getName());
+    private static final Dimension FULL=new Dimension(1240,840);
 
-public class WaitMonitorFrame extends JFrame implements PreferenceListener {
-
-    private final FormLayout buttonLayout = new FormLayout("f:p:n, f:3dlu:n, f:p:n, f:3dlu:n, f:p:n, f:3dlu:n", "c:p:n");
-    private final FormLayout formLayout1 = new FormLayout("f:p:g, f:p:n", "c:max(d;15dlu):n, c:3dlu:n, c:3dlu:n");
-    private final FormLayout mainFormLayout = new FormLayout("f:max(d;20dlu):g", "c:max(d;12dlu):n, c:max(d;11dlu):n, c:3dlu:n, c:max(d;15dlu):g");
-    private ImageIcon imageBigRecord = new ImageIcon();
-    private ImageIcon imageColor = new ImageIcon();
-    private ImageIcon imagePreferences = new ImageIcon();
-    private ImageIcon imageRecord = new ImageIcon();
-    private JButton keyButton = new JButton();
-    private JButton preferencesButton = new JButton();
-    private final JLabel topTenHeaderLabel = new JLabel();
-    private final JLabel waitClassHeaderLabel = new JLabel();
-    private final JPanel buttonPanel = new JPanel();
-    private final JPanel chartParentPanel = new JPanel();
-    private final JPanel headerLabelsPanel = new JPanel();
-    private final JPanel myContentPanel = new JPanel();
-    private JScrollPane tableScrollPanel = new JScrollPane();
-    private JToggleButton recordButton = new JToggleButton();
-    private List<JPanel> chartList = new LinkedList<JPanel>();
-    private static final Logger logger = Logger.getLogger(WaitMonitorFrame.class.getName());
-    private final WorkerGroup workers = new WorkerGroup();
-    private RecordingWorker recording;
-    private final List<MonitorSource> monitorSources=new ArrayList<>();
-    private final Map<JPanel,JPanel> databaseViews=new IdentityHashMap<>();
-    private AshConsent ashConsent;
-    private MonitoredDatabase ashConfirmed;
-    private volatile boolean shutdownRequested;
+    private final Preference preferences=new Preference(2,true,Preference.EventTypes.ForegroundOnly);
+    private final DatabaseStore store;
+    private final AppSettings settings;
+    private final DatabaseMonitor.Factory factory;
+    private final WorkerGroup workers=new WorkerGroup();
+    private final RecordingWorker recording;
+    private final List<DatabaseMonitor> monitors=new CopyOnWriteArrayList<>();
+    /** Removed from the display, but still closing their connections. */
+    private final List<DatabaseMonitor> leaving=new CopyOnWriteArrayList<>();
+    private final Map<DatabaseMonitor,DatabasePage> pages=new HashMap<>();
+    private final Map<DatabaseMonitor,DatabaseStrip> cards=new HashMap<>(),bands=new HashMap<>();
+    private final Map<DatabaseMonitor,Entry> entries=new HashMap<>();
+    private final javax.swing.Timer timer;
+    private Theme.Appearance appearance;
+    private boolean systemDark,started;
     private Runnable exitAfterShutdown=()->{};
+    private volatile boolean shutdownRequested;
+
+    private DatabaseMonitor selected;
+    private boolean small;
+    private Corner corner=Corner.BOTTOM_RIGHT;
+    private Rectangle fullBounds;
+    private Path recordingFile;
+    private long recordingSince;
+
+    private final JPanel full=Ui.clear(new BorderLayout()),smallView=Ui.clear(new BorderLayout());
+    private final Header header=new Header(),smallHeader=new Header(true);
+    private final Ui.Column databases=new Ui.Column(4),strips=new Ui.Column(14),slim=new Ui.Column(0);
+    private final Ui.Text count=Ui.muted("",-1),updated=Ui.muted("",-1),aside=Ui.muted("",-1);
+    private final Ui.Legend legend=new Ui.Legend(true),smallLegend=new Ui.Legend(false);
+    private final Ui.Surface key=new Ui.Surface(new BorderLayout(20,0),()->Theme.now().panel(),"b");
+    private final JPanel stage=Ui.clear(new BorderLayout()),everything=Ui.clear(new BorderLayout()),empty=empty(),smallEmpty=empty();
+    private final Entry allDatabases=new Entry(null);
+
+    WaitMonitorFrame(WaitMonitor configuration,DatabaseStore store,AppSettings settings,boolean systemDark,AshConsent consent,MonitoredDatabase confirmed) {
+        this(configuration,store,settings,systemDark,(DatabaseMonitor.Factory)null,consent,confirmed);
+    }
+    WaitMonitorFrame(WaitMonitor configuration,DatabaseStore store,AppSettings settings,boolean systemDark,DatabaseMonitor.Factory factory) {
+        this(configuration,store,settings,systemDark,Objects.requireNonNull(factory),null,null);
+    }
+    private WaitMonitorFrame(WaitMonitor configuration,DatabaseStore store,AppSettings settings,boolean systemDark,DatabaseMonitor.Factory factory,
+                             AshConsent consent,MonitoredDatabase confirmed) {
+        this.store=store; this.settings=settings; this.systemDark=systemDark; this.appearance=settings.appearance();
+        this.factory=factory!=null ? factory : database->create(database,consent,confirmed);
+        setTitle(configuration.getTitle()); setIconImages(Ui.Mark.images());
+        buildFull(); buildSmall();
+        Ui.Surface content=new Ui.Surface(new BorderLayout(),()->Theme.now().ground(),""); setContentPane(content); content.add(full);
+        content.setFocusable(true); // Opens without a button already picked out.
+        for(MonitoredDatabase database:configuration.getMonitoredDatabase()) add(this.factory.create(database));
+        arrange(); select(null); // Also when there are none, to invite the first.
+        recording=new RecordingWorker(Path.of("."),preferences::getRefreshRate,this::writeRecordingSamples,new RecordingListener());
+        workers.add("waitmonitor-recording",recording);
+        timer=new javax.swing.Timer(500,event->refresh());
+        addWindowListener(new WindowAdapter() { @Override public void windowActivated(WindowEvent event) { followSystem(); } });
+        addComponentListener(new ComponentAdapter() { @Override public void componentResized(ComponentEvent event) { header.fit(getWidth()); smallHeader.fit(getWidth()); } });
+        setSize(FULL); setMinimumSize(new Dimension(900,560)); Theme.decorate(this);
+    }
+
+    /** A monitor for one database. A configuration that can't work is shown with its reason, and doesn't affect the others. */
+    private DatabaseMonitor create(MonitoredDatabase database,AshConsent consent,MonitoredDatabase confirmed) {
+        try {
+            MonitorSource source=new MonitorSource(database,preferences);
+            boolean remembered=consent!=null && database.getActiveSessionHistory()==null && consent.hasCandidate(database);
+            boolean ash=com.dom.waitmonitor.ash.AshAccess.forMonitor(database).isPresent() || database==confirmed || remembered;
+            return new DatabaseMonitor(database,source,ash ? new SessionWorker(database,consent,database==confirmed) : null);
+        } catch(Exception e) {
+            ErrorReporter.report(logger,Level.SEVERE,"Unable to initialize database monitor",e);
+            return DatabaseMonitor.failed(database,ErrorReporter.describe(e));
+        }
+    }
+
+    // -- Lifecycle ------------------------------------------------------------
 
     /** Only the standalone entry point owns JVM termination; embedded frames still just dispose. */
     void exitApplicationOnClose() { exitAfterShutdown=()->System.exit(0); }
-    private final List<Window> auxiliaryWindows = new ArrayList<>();
-    private transient List<ConnectionListener> connectionListeners = new ArrayList<ConnectionListener>();
-    private transient Preference preferences = new Preference(2, true, Preference.EventTypes.ForegroundOnly);
-    private VerticalFlowLayout verticalFlowLayout = new VerticalFlowLayout();
-    private WaitMonitor waitMonitor = null;
-    WaitChart wc = new WaitChart();
-
-    public WaitMonitorFrame(WaitMonitor waitMonitor, SplashWindow splash) {
-        this(waitMonitor,splash,null,null);
+    void startMonitoring() {
+        started=true; workers.start();
+        for(DatabaseMonitor monitor:monitors) monitor.start();
+        timer.start(); refresh();
     }
-
-    WaitMonitorFrame(WaitMonitor waitMonitor,SplashWindow splash,AshConsent consent,MonitoredDatabase confirmed) {
-        this.ashConsent=consent;
-        this.ashConfirmed=confirmed;
-        this.waitMonitor = waitMonitor;
-        try {
-            WaitMonitorFactory.validateConfiguration(waitMonitor);
-            initSources();
-            jbInit();
-            displayCharts();
-
-            preferences.addPreferenceListener(this);
-            recording = new RecordingWorker(java.nio.file.Paths.get("."), preferences::getRefreshRate, this::writeRecordingSamples,
-                    new RecordingWorker.Listener() {
-                        public void started(java.nio.file.Path file) { SwingUtilities.invokeLater(() -> {
-                            if(shutdownRequested) return;
-                            recordButton.setEnabled(true);
-                            JOptionPane.showMessageDialog(WaitMonitorFrame.this,"Recording data into file " + file.getFileName() + ".\nPressing the record button again will halt the recording","Recording",JOptionPane.INFORMATION_MESSAGE,imageBigRecord);
-                        }); }
-                        public void stopped() { SwingUtilities.invokeLater(() -> {
-                            if(shutdownRequested) return;
-                            recordButton.setSelected(false);
-                            recordButton.setEnabled(true);
-                            JOptionPane.showMessageDialog(WaitMonitorFrame.this,"Stopping recording","Recording",JOptionPane.INFORMATION_MESSAGE,imageBigRecord);
-                        }); }
-                        public void failed(Exception error) {
-                            ErrorReporter.report(logger,Level.SEVERE,"Recording stopped",error);
-                            SwingUtilities.invokeLater(() -> {
-                                if(shutdownRequested) return;
-                                recordButton.setSelected(false);
-                                recordButton.setEnabled(true);
-                                JOptionPane.showMessageDialog(WaitMonitorFrame.this,ErrorReporter.describe(error),"Recording stopped",JOptionPane.ERROR_MESSAGE);
-                            });
-                        }
-                    });
-            workers.add("waitmonitor-recording", recording);
-        } catch (Exception e) {
-            workers.close();
-            if(recording!=null) recording.close();
-            throw new IllegalStateException("Unable to initialize monitoring", e);
-        }
-    }
-
-    public void startMonitoring() {
-        workers.start();
-    }
-
     /** Also used by the JVM shutdown hook. Do not call on the Swing event thread. */
-    public void shutdownMonitoring() {
-        if(recording!=null) recording.close();
+    void shutdownMonitoring() {
+        recording.close(); requestStop();
+        for(DatabaseMonitor monitor:monitors) monitor.close();
+        for(DatabaseMonitor monitor:leaving) monitor.close();
         workers.close();
     }
-
+    /** Every worker is told to stop before any is waited for. */
+    private void requestStop() { for(DatabaseMonitor monitor:monitors) monitor.requestStop(); workers.requestStop(); }
     /** Stop first, then wait away from the Swing event thread. Also handles programmatic disposal. */
     @Override public void dispose() {
-        synchronized (this) {
-            if (!shutdownRequested) {
-                shutdownRequested = true;
-                workers.requestStop();
-                Thread shutdown = new Thread(new ApplicationShutdown(this::shutdownMonitoring,exitAfterShutdown), "waitmonitor-shutdown");
-                shutdown.setDaemon(false);
-                shutdown.start();
+        synchronized(this) {
+            if(!shutdownRequested) {
+                shutdownRequested=true; timer.stop(); requestStop();
+                Thread shutdown=new Thread(new ApplicationShutdown(this::shutdownMonitoring,exitAfterShutdown),"waitmonitor-shutdown");
+                shutdown.setDaemon(false); shutdown.start();
             }
         }
-        for (Window window : new ArrayList<>(auxiliaryWindows)) window.dispose();
+        for(Window window:getOwnedWindows()) window.dispose();
         super.dispose();
     }
 
-    private void showOwnedWindow(Window window) {
-        auxiliaryWindows.add(window);
-        window.addWindowListener(new WindowAdapter() {
-            @Override public void windowClosed(WindowEvent event) { auxiliaryWindows.remove(window); }
-        });
-        centerAndShow(window);
+    // -- Databases ------------------------------------------------------------
+
+    List<DatabaseMonitor> monitors() { return List.copyOf(monitors); }
+    private void add(DatabaseMonitor monitor) { insert(monitor,monitors.size()); }
+    private void insert(DatabaseMonitor monitor,int index) {
+        monitors.add(index,monitor);
+        entries.put(monitor,new Entry(monitor));
+        pages.put(monitor,new DatabasePage(monitor,preferences::isDynamicallyReset,()->edit(monitor),()->askToRemove(monitor)));
+        cards.put(monitor,new DatabaseStrip(monitor,preferences::isDynamicallyReset,false));
+        bands.put(monitor,new DatabaseStrip(monitor,preferences::isDynamicallyReset,true));
+        if(started && !shutdownRequested) monitor.start();
+        arrange();
     }
-
-    @Override
-    public void paint(Graphics g) {
-        super.paint(g); // paints everything else
-        g.setColor(new Color(146, 146, 146, 125));
-        int titleBarHeight = this.getHeight() - this.getContentPane().getHeight();
-        //logger.fine("Title Bar Height = " + titleBarHeight);
-        g.drawLine(0, (int) tableScrollPanel.getLocation().getY() + titleBarHeight - 4, this.getWidth(), (int) tableScrollPanel.getLocation().getY() + titleBarHeight - 4);
-
+    /** Takes a database off the display. Its workers stop at once; its connections close in the background. */
+    private int drop(DatabaseMonitor monitor) {
+        int index=monitors.indexOf(monitor);
+        if(index<0) return monitors.size();
+        pages.get(monitor).showing(false);
+        leaving.add(monitor); monitors.remove(monitor); monitor.requestStop();
+        for(Map<DatabaseMonitor,?> parts:List.of(entries,pages,cards,bands)) parts.remove(monitor);
+        new Thread(()->{ monitor.close(); leaving.remove(monitor); },"waitmonitor-remove").start();
+        return index;
     }
-
-    public void addConnectionListener(ConnectionListener cl) {
-        connectionListeners.add(cl);
+    void addDatabase(MonitoredDatabase database) {
+        if(shutdownRequested) return;
+        DatabaseMonitor monitor=factory.create(database); add(monitor); select(monitor); refresh();
     }
-
-    private void fireConnectionEvent(int percentageConnected) {
-        for (ConnectionListener cl : connectionListeners) {
-            cl.connectionEventOccured(percentageConnected);
-        }
+    void replaceDatabase(DatabaseMonitor previous,MonitoredDatabase database) {
+        if(shutdownRequested) return;
+        int index=drop(previous); DatabaseMonitor monitor=factory.create(database); insert(monitor,index); select(monitor); refresh();
     }
-
-
-    public void preferenceChanged() {
-        //    for (JPanel chart : chartList) {
-        //      if (chart instanceof OverviewChart) {
-        //        ((OverviewChart)chart).setRefreshRate(preferences.getRefreshRate());
-        //        ((OverviewChart)chart).setDynamicallyReset(preferences.isDynamicallyReset());
-        //      }
-        //    }
-        logger.fine("Changing refresh rate");
+    void removeDatabase(DatabaseMonitor monitor) {
+        drop(monitor); arrange(); if(selected==monitor) select(null); refresh();
     }
-
-    private void initSources() throws Exception {
-        int numberOfServers = waitMonitor.getMonitoredDatabase().size();
-        int serversConnected = 0;
-        AnalysisThread at = null;
-        logger.fine("Init sources : " + waitMonitor.getMonitoredDatabase().size());
-        for (MonitoredDatabase md : (List<MonitoredDatabase>) waitMonitor.getMonitoredDatabase()) {
-            try {
-                MonitorSource source=new MonitorSource(md,preferences);
-                at=source.monitor;
-                monitorSources.add(source);
-                wc = new WaitChart(at, md.getDisplayName(), preferences);
-                chartList.add(wc);
-                boolean xml=com.dom.waitmonitor.ash.AshAccess.forMonitor(md).isPresent();
-                boolean remembered=ashConsent!=null && md.getActiveSessionHistory()==null && ashConsent.hasCandidate(md);
-                if(xml || md==ashConfirmed || remembered) {
-                    SessionWorker sessions=new SessionWorker(md,ashConsent,md==ashConfirmed);
-                    databaseViews.put(wc,new SessionView(wc,sessions));
-                    workers.add("waitmonitor-ash-"+serversConnected,sessions);
+    private boolean taken(String name) { return monitors.stream().anyMatch(monitor->name.equals(monitor.name())); }
+    private void askToAdd() {
+        new DatabaseDialog(this,null,store.file(),this::taken,store::add,this::addDatabase).setVisible(true);
+    }
+    private void edit(DatabaseMonitor monitor) {
+        new DatabaseDialog(this,monitor.database,store.file(),this::taken,entry->store.replace(monitor.database,entry),entry->replaceDatabase(monitor,entry)).setVisible(true);
+    }
+    private void askToRemove(DatabaseMonitor monitor) {
+        String where=store.file()==null ? "" : " and from "+store.file().getFileName();
+        Object[] choices={"Remove","Cancel"};
+        int choice=JOptionPane.showOptionDialog(this,"Remove "+monitor.name()+" from the display"+where+"?\nThe database itself isn\u2019t affected.",
+            "Remove a database",JOptionPane.YES_NO_OPTION,JOptionPane.PLAIN_MESSAGE,null,choices,choices[1]);
+        if(choice!=0) return;
+        new SwingWorker<Void,Void>() {
+            @Override protected Void doInBackground() throws Exception { store.remove(monitor.database); return null; }
+            @Override protected void done() {
+                try { get(); removeDatabase(monitor); }
+                catch(InterruptedException e) { Thread.currentThread().interrupt(); }
+                catch(java.util.concurrent.ExecutionException e) {
+                    ErrorReporter.report(logger,Level.SEVERE,"Unable to remove the database",e.getCause());
+                    JOptionPane.showMessageDialog(WaitMonitorFrame.this,monitor.name()+" wasn\u2019t removed.\n"+ErrorReporter.describe(e.getCause()),"Remove a database",JOptionPane.ERROR_MESSAGE);
                 }
-                workers.add("waitmonitor-poll-" + serversConnected, at);
-                workers.add("waitmonitor-chart-" + serversConnected, wc);
-            } catch (Exception e) {
-                ErrorPanel errorPanel = new ErrorPanel((md.getDisplayName() == null) ? md.getConnectString() : md.getDisplayName(), "Unable to connect to server: " + ErrorReporter.describe(e));
-                errorPanel.setOpaque(true);
-                errorPanel.setBackground(Color.BLACK);
-                chartList.add(errorPanel);
-                com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Unable to initialize database monitor",e);
             }
-            int percentageComplete = (int) (((double) ++serversConnected / (double) numberOfServers) * 100D);
-            fireConnectionEvent(percentageComplete);
+        }.execute();
+    }
 
+    // -- What's on show -------------------------------------------------------
+
+    private void buildFull() {
+        Ui.Surface side=new Ui.Surface(new BorderLayout(),()->Theme.now().panel(),"r"); side.setPreferredSize(new Dimension(264,100)); side.setBorder(Ui.pad(0,0,0,1));
+        JPanel title=Ui.heading(Ui.text("Databases",1,Font.BOLD),null,count); title.setBorder(Ui.pad(16,24,10,24)); side.add(title,BorderLayout.NORTH);
+        databases.setBorder(Ui.pad(0,12,12,13)); side.add(Ui.scroll(databases,()->Theme.now().panel()),BorderLayout.CENTER);
+        JPanel foot=Ui.clear(new BorderLayout()); foot.setBorder(Ui.pad(8,14,10,14));
+        foot.add(new Ui.Button("Add database\u2026",new Ui.Glyph(Ui.Shape16.PLUS),Ui.Kind.LINK,this::askToAdd),BorderLayout.WEST);
+        Ui.Surface rule=new Ui.Surface(new BorderLayout(),()->Theme.now().panel(),"t"); rule.add(foot); side.add(rule,BorderLayout.SOUTH);
+
+        key.setBorder(Ui.pad(13,18,14,18));
+        key.add(Ui.text("Active sessions by wait class",0,Font.BOLD),BorderLayout.WEST);
+        key.add(legend,BorderLayout.CENTER);
+        strips.setBorder(Ui.pad(16,16,16,16));
+        everything.add(key,BorderLayout.NORTH); everything.add(Ui.scroll(strips,()->Theme.now().ground()),BorderLayout.CENTER);
+
+        Ui.Surface status=new Ui.Surface(new BorderLayout(16,0),()->Theme.now().panel(),"t"); status.setBorder(Ui.pad(7,18,7,18));
+        status.add(updated,BorderLayout.CENTER); status.add(aside,BorderLayout.EAST);
+        full.add(header,BorderLayout.NORTH); full.add(side,BorderLayout.WEST); full.add(stage,BorderLayout.CENTER); full.add(status,BorderLayout.SOUTH);
+    }
+    private void buildSmall() {
+        JPanel key=Ui.clear(new BorderLayout()); key.setBorder(Ui.pad(9,14,9,14)); key.add(smallLegend);
+        smallView.add(smallHeader,BorderLayout.NORTH); smallView.add(Ui.scroll(slim,()->Theme.now().ground()),BorderLayout.CENTER); smallView.add(key,BorderLayout.SOUTH);
+    }
+    private JPanel empty() {
+        Ui.Card card=new Ui.Card(new BorderLayout(0,8));
+        card.add(Ui.text("No databases yet",3,Font.BOLD),BorderLayout.NORTH);
+        card.add(Ui.muted("Add one to see where its time goes.",0),BorderLayout.CENTER);
+        card.add(Ui.row(0,new Ui.Button("Add database\u2026",null,Ui.Kind.PRIMARY,this::askToAdd)),BorderLayout.SOUTH);
+        return card;
+    }
+    /** Lays the databases out again after one comes or goes. */
+    private void arrange() {
+        databases.removeAll(); strips.removeAll(); slim.removeAll();
+        databases.add(allDatabases);
+        for(DatabaseMonitor monitor:monitors) { databases.add(entries.get(monitor)); strips.add(cards.get(monitor)); slim.add(bands.get(monitor)); }
+        if(monitors.isEmpty()) { strips.add(empty); slim.add(smallEmpty); }
+        key.setVisible(!monitors.isEmpty()); showClasses();
+        if(monitors.isEmpty()) updated.setText("");
+        for(JComponent changed:List.of(databases,strips,slim)) { changed.revalidate(); changed.repaint(); }
+    }
+    /** Shows one database, or all of them for null. */
+    void select(DatabaseMonitor monitor) {
+        selected=monitor; stage.removeAll(); stage.add(monitor==null ? everything : pages.get(monitor));
+        allDatabases.setSelected(monitor==null); entries.forEach((each,entry)->entry.setSelected(each==monitor));
+        stage.revalidate(); stage.repaint(); watch(); describe();
+    }
+    DatabasePage page(DatabaseMonitor monitor) { return pages.get(monitor); }
+    private void watch() { pages.forEach((monitor,page)->page.showing(!small && monitor==selected)); }
+
+    /** Takes in new samples and redraws what changed. */
+    void refresh() {
+        boolean any=false;
+        for(DatabaseMonitor monitor:monitors) if(monitor.refresh(preferences.getRefreshRate())) {
+            any=true; entries.get(monitor).update(); pages.get(monitor).update(); cards.get(monitor).update(); bands.get(monitor).update();
         }
-    }
-
-    private void displayCharts() {
-        chartParentPanel.setBackground(Color.black);
-        verticalFlowLayout.setVgap(0);
-        verticalFlowLayout.setHgap(0);
-        verticalFlowLayout.setMaximizeOtherDimension(true);
-
-
-        for (JPanel wc : chartList) {
-            JPanel view=databaseViews.getOrDefault(wc,wc);
-            // Reserve the separator outside both cards so child tables cannot paint over it.
-            JPanel databasePanel=new JPanel(new BorderLayout());
-            databasePanel.setBackground(Color.BLACK);
-            databasePanel.setBorder(BorderFactory.createMatteBorder(0,0,1,0,new Color(73,73,73)));
-            databasePanel.add(view,BorderLayout.CENTER);
-            databasePanel.setPreferredSize(new Dimension(400,167));
-            chartParentPanel.add(databasePanel);
+        if(any) {
+            showClasses();
+            if(monitors.stream().anyMatch(DatabaseMonitor::connected)) updated.setText("Updated "+LocalTime.now().withNano(0).format(DateTimeFormatter.ISO_LOCAL_TIME));
         }
+        describe();
+    }
+    private void showClasses() { Set<String> classes=DatabasePage.classes(monitors); legend.show(classes); smallLegend.show(classes); }
+    private void describe() {
+        long connected=monitors.stream().filter(DatabaseMonitor::connected).count(); int total=monitors.size();
+        boolean connecting=monitors.stream().anyMatch(monitor->monitor.state()==DatabaseMonitor.State.CONNECTING);
+        count.setText(total==0 ? "" : total+" \u00b7 "+connected+" connected"); allDatabases.setVisible(total>0);
+        Ui.Tone tone=connected>0 ? Ui.Tone.GOOD : connecting || total==0 ? Ui.Tone.QUIET : Ui.Tone.BAD;
+        String status=total==0 ? "Not monitoring" : connected>0 ? "Monitoring \u00b7 "+connected+" of "+total : connecting ? "Connecting" : "No answer";
+        header.status.show(tone,status); smallHeader.status.show(tone,total==0 ? "None" : connected+" of "+total);
+        String file=store.file()==null ? "From the command line" : store.file().getFileName().toString();
+        String databases=total+(total==1 ? " database" : " databases");
+        int cores=selected==null ? 0 : selected.sample().getCpuCount();
+        if(selected==null) header.name("All databases",file+" \u00b7 "+databases);
+        else header.name(selected.name(),selected.connectString()+(cores>0 ? " \u00b7 "+cores+(cores==1 ? " CPU core" : " CPU cores") : ""));
+        int seconds=preferences.getRefreshRate()/1000;
+        String recorded=recordingFile==null ? null : recordingFile.getFileName()+" \u00b7 "+elapsed(System.currentTimeMillis()-recordingSince);
+        aside.setText((recorded!=null ? "Recording to "+recorded : preferences.getMonitoredEvents()==Preference.EventTypes.ForegroundOnly ? "Foreground sessions only" : "Foreground and background sessions")
+            +" \u00b7 every "+(seconds==1 ? "second" : seconds+" seconds"));
+        aside.setToolTipText(recordingFile==null ? null : recordingFile.toAbsolutePath().normalize().toString());
+        smallHeader.name("Database Time Monitor",recorded!=null ? recorded : databases);
+    }
+    static String elapsed(long millis) { long s=Math.max(0,millis)/1000; return String.format("%d:%02d:%02d",s/3600,s/60%60,s%60); }
+
+    // -- The small window -----------------------------------------------------
+
+    void setCorner(Corner corner) { this.corner=corner; }
+    boolean isSmall() { return small; }
+    /** Shrinks into a corner of the screen the window is on, or goes back to the size and place it had. */
+    void setSmall(boolean small) {
+        if(small==this.small) return;
+        if(small && getExtendedState()!=NORMAL) setExtendedState(NORMAL);
+        if(small) fullBounds=isShowing() ? getBounds() : null;
+        this.small=small;
+        getContentPane().removeAll(); getContentPane().add(small ? smallView : full);
+        setMinimumSize(small ? new Dimension(420,200) : new Dimension(900,560));
+        if(small) toCorner();
+        else if(fullBounds!=null) setBounds(fullBounds);
+        else { setSize(FULL); centre(); }
+        revalidate(); repaint(); watch(); describe();
+    }
+    static Rectangle usable(GraphicsConfiguration screen) {
+        Rectangle area=new Rectangle(screen.getBounds()); Insets edges=Toolkit.getDefaultToolkit().getScreenInsets(screen);
+        area.x+=edges.left; area.y+=edges.top; area.width-=edges.left+edges.right; area.height-=edges.top+edges.bottom; return area;
+    }
+    /** Tall enough for three databases; the rest scroll. */
+    private void toCorner() {
+        Rectangle area=usable(getGraphicsConfiguration()); Insets edges=getInsets();
+        int rows=0; for(int i=0;i<Math.min(3,slim.getComponentCount());i++) rows+=slim.getComponent(i).getPreferredSize().height;
+        int height=edges.top+edges.bottom+smallHeader.getPreferredSize().height+Math.max(110,rows)+38;
+        setBounds(place(area,new Dimension(760,height),corner));
+    }
+    static Rectangle place(Rectangle area,Dimension wanted,Corner corner) {
+        int gap=12,width=Math.min(wanted.width,area.width-2*gap),height=Math.min(wanted.height,area.height-2*gap);
+        boolean left=corner==Corner.TOP_LEFT || corner==Corner.BOTTOM_LEFT,top=corner==Corner.TOP_LEFT || corner==Corner.TOP_RIGHT;
+        return new Rectangle(left ? area.x+gap : area.x+area.width-gap-width,top ? area.y+gap : area.y+area.height-gap-height,width,height);
+    }
+    private void centre() {
+        Rectangle area=usable(getGraphicsConfiguration()); int width=Math.min(getWidth(),area.width),height=Math.min(getHeight(),area.height);
+        setBounds(area.x+(area.width-width)/2,area.y+(area.height-height)/2,width,height);
+    }
+    /** Opens the window, full size in the middle of the screen or small in its corner. */
+    void open() {
+        addNotify(); // The title bar's height is known from here on.
+        if(small) toCorner(); else centre();
+        setVisible(true); getContentPane().requestFocusInWindow();
     }
 
+    // -- Appearance and preferences -------------------------------------------
 
-    private void writeRecordingSamples(PrintWriter writer) {
-        for(MonitorSource source:monitorSources) source.record(writer);
+    void setAppearance(Theme.Appearance appearance) {
+        this.appearance=appearance; restyle(systemDark); followSystem();
+        try { settings.setAppearance(appearance); }
+        catch(Exception e) { ErrorReporter.report(logger,Level.WARNING,"The appearance won\u2019t be remembered",e); }
     }
-
-    private void preferencesButtonActionPerformed(ActionEvent e) {
-        PreferencesFrame pf = new PreferencesFrame(preferences);
-        pf.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        showOwnedWindow(pf);
+    /** Applies the look everywhere, including the views that aren't in the window at the moment. */
+    private void restyle(boolean dark) {
+        Theme.apply(appearance,dark); header.look(); smallHeader.look();
+        List<JComponent> views=new ArrayList<>(List.of(full,smallView,everything)); views.addAll(pages.values());
+        for(JComponent view:views) if(SwingUtilities.getWindowAncestor(view)==null) SwingUtilities.updateComponentTreeUI(view);
     }
-
-    public static void centerAndShow(Window aWindow) {
-        //aWindow.pack();
-        Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-        Dimension window = aWindow.getSize();
-        if (window.height > screen.height) {
-            window.height = screen.height;
-        }
-        if (window.width > screen.width) {
-            window.width = screen.width;
-        }
-        int xCoord = (screen.width / 2 - window.width / 2);
-        int yCoord = (screen.height / 2 - window.height / 2);
-        aWindow.setLocation(xCoord, yCoord);
-        aWindow.setVisible(true);
+    /** Looks again at the system's setting when the window comes to the front. */
+    private void followSystem() {
+        if(appearance!=Theme.Appearance.SYSTEM) return;
+        new SwingWorker<Boolean,Void>() {
+            @Override protected Boolean doInBackground() { return Theme.systemIsDark(); }
+            @Override protected void done() {
+                try {
+                    boolean dark=get();
+                    if(dark==systemDark) return;
+                    systemDark=dark;
+                    if(appearance==Theme.Appearance.SYSTEM && !shutdownRequested) restyle(dark);
+                } catch(InterruptedException e) { Thread.currentThread().interrupt(); }
+                catch(java.util.concurrent.ExecutionException e) { ErrorReporter.report(logger,Level.FINE,"Unable to read the system appearance",e.getCause()); }
+            }
+        }.execute();
     }
+    private void showPreferences() { new PreferencesFrame(this,preferences,appearance,this::setAppearance).setVisible(true); describe(); }
 
+    // -- Recording ------------------------------------------------------------
 
-    private void recordButtonActionPerformed(ActionEvent e) {
-        recordButton.setEnabled(false);
+    private void writeRecordingSamples(PrintWriter writer) { for(DatabaseMonitor monitor:monitors) if(monitor.source!=null) monitor.source.record(writer); }
+    private void record() {
+        header.record.setEnabled(false); smallHeader.record.setEnabled(false);
         try {
-            if (recordButton.isSelected()) {
-                String prefix = "waits" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("ddMMMyyyyHHmmss", java.util.Locale.ENGLISH));
-                recording.startRecording(prefix);
-            } else recording.stopRecording();
-        } catch (IllegalArgumentException | IllegalStateException error) {
-            recordButton.setSelected(false);
-            recordButton.setEnabled(true);
-            ErrorReporter.report(logger,Level.SEVERE,"Unable to change recording state",error);
+            if(recordingFile==null) recording.startRecording("waits"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("ddMMMyyyyHHmmss",Locale.ENGLISH)));
+            else recording.stopRecording();
+        } catch(IllegalArgumentException | IllegalStateException error) {
+            recordingState(recordingFile); ErrorReporter.report(logger,Level.SEVERE,"Unable to change recording state",error);
+        }
+    }
+    private void recordingState(Path file) {
+        if(file!=null && recordingFile==null) recordingSince=System.currentTimeMillis();
+        recordingFile=file; header.recording(file!=null); smallHeader.recording(file!=null); describe();
+    }
+    private final class RecordingListener implements RecordingWorker.Listener {
+        private void later(Runnable action) { SwingUtilities.invokeLater(()->{ if(!shutdownRequested) action.run(); }); }
+        @Override public void started(Path file) { later(()->recordingState(file)); }
+        @Override public void stopped() { later(()->recordingState(null)); }
+        @Override public void failed(Exception error) {
+            ErrorReporter.report(logger,Level.SEVERE,"Recording stopped",error);
+            later(()->{ recordingState(null); JOptionPane.showMessageDialog(WaitMonitorFrame.this,ErrorReporter.describe(error),"Recording stopped",JOptionPane.ERROR_MESSAGE); });
         }
     }
 
-    private void keyButtonActionPerformed(ActionEvent e) {
-        WaitEventKeyFrame wekf = new WaitEventKeyFrame();
-        showOwnedWindow(wekf);
+    // -- Parts ----------------------------------------------------------------
+
+    /** The bar across the top: the product, what's on show, how it's going, and the actions. */
+    private final class Header extends Ui.Surface {
+        private final boolean slim;
+        private final Ui.Text title,subtitle;
+        final Ui.Pill status;
+        private final Ui.Button options,look,size;
+        final Ui.Button record;
+        private boolean narrow;
+        Header() { this(false); }
+        Header(boolean slim) {
+            super(new BorderLayout(slim ? 12 : 16,0),()->Theme.now().panel(),"b"); this.slim=slim; setBorder(slim ? Ui.pad(8,14,9,14) : Ui.pad(12,18,13,18));
+            title=Ui.text("",slim ? 0 : 1,Font.BOLD); subtitle=Ui.muted("",slim ? -2 : -1); status=new Ui.Pill(!slim);
+            JPanel names=Ui.clear(new GridLayout(2,1,0,1)); names.add(title); names.add(subtitle);
+            JLabel mark=new JLabel(new Ui.Mark(slim ? 26 : 28));
+            add(slim ? mark : Ui.row(14,mark,Ui.text("Database Time Monitor",4,Font.BOLD),Ui.separator()),BorderLayout.WEST);
+            add(names,BorderLayout.CENTER);
+            options=new Ui.Button("",new Ui.Glyph(Ui.Shape16.SLIDERS),Ui.Kind.TOOL,WaitMonitorFrame.this::showPreferences);
+            look=new Ui.Button("",null,Ui.Kind.TOOL,()->setAppearance(Theme.now().dark() ? Theme.Appearance.WHITE : Theme.Appearance.BLACK));
+            size=new Ui.Button("",new Ui.Glyph(slim ? Ui.Shape16.GROW : Ui.Shape16.SHRINK),Ui.Kind.TOOL,()->setSmall(!small));
+            record=new Ui.Button("",null,Ui.Kind.PRIMARY,WaitMonitorFrame.this::record);
+            JPanel actions=Ui.row(slim ? 0 : 4,options,look,size);
+            add(slim ? Ui.row(10,status,actions,record) : Ui.row(14,status,Ui.separator(),actions,record),BorderLayout.EAST);
+            recording(false); label();
+        }
+        void name(String title,String subtitle) { this.title.setText(title); this.subtitle.setText(subtitle); this.subtitle.setToolTipText(subtitle); }
+        void look() { label(); }
+        /** Drops the words from the tools when there isn't room for them. */
+        void fit(int width) { boolean tight=width<(slim ? 620 : 1180); if(tight!=narrow) { narrow=tight; label(); recording(recordingFile!=null); } }
+        private void label() {
+            boolean words=!slim && !narrow,dark=Theme.now().dark();
+            look.setIcon(new Ui.Glyph(dark ? Ui.Shape16.SUN : Ui.Shape16.MOON));
+            name(options,words,"Preferences","Preferences");
+            name(look,words,dark ? "White" : "Black",dark ? "Switch to white" : "Switch to black");
+            name(size,words,"Small window",slim ? "Back to the full window" : "Shrink into a corner of the screen");
+        }
+        private void name(Ui.Button button,boolean words,String text,String tip) { button.setText(words ? text : ""); button.setToolTipText(tip); button.getAccessibleContext().setAccessibleName(tip); }
+        void recording(boolean on) {
+            record.setKind(on ? Ui.Kind.DANGER : Ui.Kind.PRIMARY); record.setIcon(new Ui.Glyph(on ? Ui.Shape16.STOP : Ui.Shape16.RECORD));
+            record.setText(slim && narrow ? "" : on ? "Stop recording" : "Record"); record.setEnabled(true);
+            record.setToolTipText(on ? "Finish the recording and close its file" : "Record every database\u2019s figures to a CSV file");
+            record.getAccessibleContext().setAccessibleName(on ? "Stop recording" : "Record");
+        }
     }
 
-
-    private void jbInit() throws Exception {
-        ClassLoader classloader = this.getClass().getClassLoader();
-        myContentPanel.setBackground(Color.black);
-        myContentPanel.setOpaque(true);
-        this.setContentPane(myContentPanel);
-        imageRecord = new ImageIcon(Objects.requireNonNull(classloader.getResource("images/record3.png")));
-        imagePreferences = new ImageIcon(Objects.requireNonNull(classloader.getResource("images/preferences3.png")));
-        imageBigRecord = new ImageIcon(Objects.requireNonNull(classloader.getResource("images/bigrecord.png")));
-        imageColor = new ImageIcon(Objects.requireNonNull(classloader.getResource("images/colorwheel.png")));
-        recordButton.setIcon(imageRecord);
-        recordButton.setBorderPainted(false);
-        recordButton.setToolTipText("Record Load : Press to start recording load info to a file");
-        recordButton.setPreferredSize(new Dimension(16, 16));
-        recordButton.setOpaque(true);
-        recordButton.setBackground(Color.black);
-        recordButton.addActionListener(new ActionListener() {
-
-            public void actionPerformed(ActionEvent e) {
-                recordButtonActionPerformed(e);
-            }
-
-        });
-        preferencesButton.setIcon(imagePreferences);
-        preferencesButton.setBorderPainted(false);
-        preferencesButton.setToolTipText("Preferences : Press to change settings  ");
-        preferencesButton.setPreferredSize(new Dimension(16, 16));
-        preferencesButton.setOpaque(true);
-        preferencesButton.setBackground(Color.black);
-        preferencesButton.addActionListener(new ActionListener() {
-
-            public void actionPerformed(ActionEvent e) {
-                preferencesButtonActionPerformed(e);
-            }
-
-        });
-        keyButton.setIcon(imageColor);
-        keyButton.setBorderPainted(false);
-        keyButton.setToolTipText("Color Descriptions");
-        keyButton.setPreferredSize(new Dimension(16, 16));
-        keyButton.setOpaque(true);
-        keyButton.setBackground(Color.black);
-        keyButton.addActionListener(new ActionListener() {
-
-            public void actionPerformed(ActionEvent e) {
-                keyButtonActionPerformed(e);
-            }
-
-        });
-        buttonPanel.setLayout(buttonLayout);
-        buttonPanel.add(recordButton, new CellConstraints(1, 1, 1, 1, CellConstraints.CENTER, CellConstraints.CENTER));
-        buttonPanel.add(preferencesButton, new CellConstraints(3, 1, 1, 1, CellConstraints.DEFAULT, CellConstraints.DEFAULT));
-        buttonPanel.add(keyButton, new CellConstraints(5, 1, 1, 1, CellConstraints.DEFAULT, CellConstraints.DEFAULT));
-        buttonPanel.setBackground(Color.black);
-        tableScrollPanel.getViewport().setBackground(Color.black);
-        tableScrollPanel.setBackground(Color.BLACK);
-        tableScrollPanel.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-        tableScrollPanel.getVerticalScrollBar().setUI(new MonitorScrollBarUI());
-        tableScrollPanel.getHorizontalScrollBar().setUI(new MonitorScrollBarUI());
-
-        //this.setSize(600,200);
-        headerLabelsPanel.setPreferredSize(new Dimension(10, 15));
-        headerLabelsPanel.setLayout(formLayout1);
-        headerLabelsPanel.setBackground(Color.black);
-        waitClassHeaderLabel.setText("Wait Event Classes over Time");
-        waitClassHeaderLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        waitClassHeaderLabel.setPreferredSize(new Dimension(400, 13));
-        waitClassHeaderLabel.setFont(new Font("Arial", Font.BOLD, 11));
-        waitClassHeaderLabel.setForeground(new Color(45, 247, 14));
-        topTenHeaderLabel.setText("Top Ten Wait Events ");
-        topTenHeaderLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        this.getContentPane().setLayout(mainFormLayout);
-        topTenHeaderLabel.setFont(new Font("Arial", Font.BOLD, 11));
-        topTenHeaderLabel.setForeground(new Color(45, 247, 14));
-        topTenHeaderLabel.setPreferredSize(new Dimension(350, 200));
-        //this.setSize(new Dimension(800, 220));
-        //this.getContentPane().add(wc);
-        this.getContentPane().add(buttonPanel, new CellConstraints(1, 1, 1, 1, CellConstraints.FILL, CellConstraints.FILL));
-        //this.getContentPane().add(wc, new CellConstraints(1, 3, 1, 1, CellConstraints.FILL, CellConstraints.FILL));
-        headerLabelsPanel.add(waitClassHeaderLabel, new CellConstraints(1, 1, 1, 1, CellConstraints.CENTER, CellConstraints.CENTER));
-        headerLabelsPanel.add(topTenHeaderLabel, new CellConstraints(2, 1, 1, 1, CellConstraints.DEFAULT, CellConstraints.DEFAULT));
-        this.getContentPane().add(headerLabelsPanel, new CellConstraints(1, 2, 1, 1, CellConstraints.FILL, CellConstraints.FILL));
-        //tableScrollPanel.getViewport().add(monitorTable, null);
-        chartParentPanel.setLayout(verticalFlowLayout);
-        tableScrollPanel.getViewport().add(chartParentPanel, null);
-        this.getContentPane().add(tableScrollPanel, new CellConstraints(1, 4, 1, 1, CellConstraints.FILL, CellConstraints.FILL));
-        tableScrollPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
-        //monitorTable.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
-        this.setResizable(false);
+    /** A line in the list of databases: a button, so it works from the keyboard too. */
+    private final class Entry extends JToggleButton {
+        private final DatabaseMonitor monitor;
+        private final Ui.Pill pill=new Ui.Pill(false);
+        private final Ui.Text line=Ui.muted("",-1);
+        Entry(DatabaseMonitor monitor) {
+            this.monitor=monitor; setLayout(new GridLayout(monitor==null ? 2 : 3,1,0,2)); setBorder(Ui.pad(9,12,9,10));
+            Ui.Text name=Ui.text(monitor==null ? "All databases" : monitor.name(),0,Font.BOLD);
+            add(monitor==null ? name : Ui.heading(name,null,Ui.row(0,pill)));
+            if(monitor!=null) {
+                Ui.Text address=new Ui.Text(monitor.connectString(),()->Ui.mono(12),()->Theme.now().muted()); add(address);
+                setToolTipText(monitor.connectString()); setComponentPopupMenu(menu());
+                getInputMap().put(KeyStroke.getKeyStroke("DELETE"),"remove"); getInputMap().put(KeyStroke.getKeyStroke("BACK_SPACE"),"remove");
+                getActionMap().put("remove",new AbstractAction() { @Override public void actionPerformed(ActionEvent event) { askToRemove(monitor); } });
+            } else line.setText("One chart for each");
+            add(line); getAccessibleContext().setAccessibleName(monitor==null ? "All databases" : monitor.name());
+            addActionListener(event->select(monitor)); update();
+        }
+        private JPopupMenu menu() {
+            JPopupMenu menu=new JPopupMenu(); JMenuItem edit=new JMenuItem("Edit\u2026"),remove=new JMenuItem("Remove\u2026");
+            edit.addActionListener(event->edit(monitor)); remove.addActionListener(event->askToRemove(monitor)); menu.add(edit); menu.add(remove); return menu;
+        }
+        void update() { if(monitor!=null) { DatabaseStrip.Status.show(pill,monitor); line.setText(DatabaseStrip.Status.line(monitor)); } }
+        @Override public void updateUI() { setUI(new javax.swing.plaf.basic.BasicToggleButtonUI()); setContentAreaFilled(false); setOpaque(false); setFocusPainted(false); if(getComponentPopupMenu()!=null) SwingUtilities.updateComponentTreeUI(getComponentPopupMenu()); }
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g=Ui.smooth(graphics); Shape shape=new java.awt.geom.RoundRectangle2D.Float(.5f,.5f,getWidth()-1f,getHeight()-1f,8,8);
+            if(isSelected() || getModel().isRollover()) { g.setColor(isSelected() ? Theme.now().selection() : Theme.now().track()); g.fill(shape); }
+            if(isFocusOwner()) { g.setColor(Theme.now().accent()); g.draw(shape); }
+            g.dispose();
+        }
     }
-
-
 }

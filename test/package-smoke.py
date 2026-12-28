@@ -44,7 +44,6 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
         ns = {"x": "http://www.w3.org/2001/XMLSchema"}
         display_name = schema.find(".//x:element[@name='DisplayName']", ns)
         assert display_name is not None and display_name.get("minOccurs", "1") == "1"
-        assert archive.read("images/databasetimesplash.png")
     for candidate in [jar, distribution / "lib/waitmonitor.jar"]:
         output = run(["java", "-Djava.awt.headless=true", "-jar", str(candidate), "-h"], work)
         assert "usage: parameters:" in output

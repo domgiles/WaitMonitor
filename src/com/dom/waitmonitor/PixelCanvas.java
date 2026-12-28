@@ -5,7 +5,7 @@ import dev.tamboui.style.Color;
 import dev.tamboui.style.Style;
 
 /**
- * Coloured pixels two to a cell, one above the other, drawn with the half-block ▀: its
+ * Coloured pixels two to a cell, one above the other, drawn with the half-block \u2580: its
  * foreground colours the top pixel and its background the bottom one. Terminal cells are
  * about twice as tall as wide, so the pixels are roughly square, which suits filled areas
  * and the pie chart's circle. Pixels left unset show the terminal's own background.
@@ -39,13 +39,13 @@ final class PixelCanvas {
                 String symbol;
                 Style style;
                 if (lower == null) {
-                    symbol = "▀"; style = Style.EMPTY.fg(upper);
+                    symbol = "\u2580"; style = Style.EMPTY.fg(upper);
                 } else if (upper == null) {
-                    symbol = "▄"; style = Style.EMPTY.fg(lower);
+                    symbol = "\u2584"; style = Style.EMPTY.fg(lower);
                 } else if (upper.equals(lower)) {
-                    symbol = "█"; style = Style.EMPTY.fg(upper);
+                    symbol = "\u2588"; style = Style.EMPTY.fg(upper);
                 } else {
-                    symbol = "▀"; style = Style.EMPTY.fg(upper).bg(lower);
+                    symbol = "\u2580"; style = Style.EMPTY.fg(upper).bg(lower);
                 }
                 buf.setString(left + x, top + row, symbol, style);
             }

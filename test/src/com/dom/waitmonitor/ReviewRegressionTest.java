@@ -37,9 +37,8 @@ class ReviewRegressionTest {
     @Test void openingChoicesPreservesCombinedMonitoring() throws Exception {
         SwingUtilities.invokeAndWait(()-> {
             Preference preference=new Preference(2,true,Preference.EventTypes.BothForegroundAndBackground);
-            JComboBox<Preference.EventTypes> choices=new JComboBox<>();
-            PreferencesFrame.initializeMonitoringChoices(choices,preference);
-            assertEquals(Preference.EventTypes.BothForegroundAndBackground,choices.getSelectedItem());
+            Ui.Segments<Preference.EventTypes> choices=PreferencesFrame.eventChoices(preference);
+            assertEquals(Preference.EventTypes.BothForegroundAndBackground,choices.selected());
             assertEquals(Preference.EventTypes.BothForegroundAndBackground,preference.getMonitoredEvents());
         });
     }

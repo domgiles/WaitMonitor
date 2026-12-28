@@ -85,8 +85,8 @@ class TerminalDashboardTest {
     @Test void cliAliasesAndUnicodeClippingAreSupported() throws Exception {
         assertTrue(WaitMonitorMain.parseCommandLine(new String[]{"--terminal","--ascii","--monitor","First DB"}).containsKey(WaitMonitorMain.CommandLineOptions.TERMINAL));
         assertTrue(WaitMonitorMain.parseCommandLine(new String[]{"--cl"}).containsKey(WaitMonitorMain.CommandLineOptions.TERMINAL));
-        assertEquals("界",TerminalText.fit("界界",2));
-        assertEquals("café",TerminalText.safe("café"));
+        assertEquals("\u754c",TerminalText.fit("\u754c\u754c",2));
+        assertEquals("caf\u00e9",TerminalText.safe("caf\u00e9"));
     }
     @Test void pausedDisplayRemainsFrozenAcrossResizeAndLoggingIsRestored() throws Exception {
         TerminalDashboard dashboard=dashboard(null);
