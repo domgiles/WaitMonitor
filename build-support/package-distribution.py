@@ -17,7 +17,7 @@ datetime.strptime(args.date, '%d%m%Y')
 files = [(args.distribution / 'bin' / name, Path('bin') / name)
          for name in ('dbtimemonitor', 'dbtimemonitor.bat', 'databases.example.xml')]
 files += [(path, Path('lib') / path.name) for path in sorted((args.distribution / 'lib').glob('*.jar'))]
-files += [(ROOT / 'README.md', Path('README.md'))]
+files += [(args.distribution / 'README.md', Path('README.md'))]
 files += [(path, path.relative_to(ROOT)) for path in sorted((ROOT / 'docs/images').glob('*.png'))]
 files += [(path, path.relative_to(ROOT)) for pattern in ('*.md', 'images/*.png')
           for path in sorted((ROOT / 'docs/guide').glob(pattern))]

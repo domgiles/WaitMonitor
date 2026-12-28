@@ -201,15 +201,15 @@ The build uses Apache Ant (`build.xml`), with an Ivy descriptor (`ivy.xml`) for 
 | --- | --- |
 | `compile` | Creates output directories and compiles UTF-8 source; does not change a build counter |
 | `run` | Compiles and launches the application using classes, resources, SwingBench utilities and `lib/` |
-| `createjar` (default) | Cleans output, compiles, then packages `jar/waitmonitor.jar` with sibling dependency JARs |
-| `all` | Alias for `createjar`; cleaning occurs through `createjar` |
+| `createjar` | Cleans output, compiles, then packages the application and its non-Oracle libraries into `jar/waitmonitor.jar`, with the Oracle JARs beside it |
+| `all` | Alias for `deploy` |
 | `download-libs` | Installs Ivy and retrieves dependencies into `lib/` |
 | `download-jaxb` | Retrieves the pinned JAXB 2.3.2 compiler and dependencies into `.build/jaxb-tools/` |
 | `generate-jaxb` | Stages and compiles bindings before replacing the checked-in generated package |
 | `verify-jaxb` | Regenerates in isolation and detects drift without changing checked-in sources |
 | `create waitmonitor jaxb` | Compatibility alias for `generate-jaxb` |
 | `increment-build-number` | Explicitly increments the separate local release counter |
-| `deploy` | Builds and copies the application and dependencies to `dbtimemonitor/lib/`, plus launch scripts and an example configuration to `bin/` |
+| `deploy` (default) | Full deployment: runs `createjar`, replaces the JARs in `dbtimemonitor/lib/`, then installs the launch scripts and an example configuration in `bin/`, and the user README (`resources/deployment/README.md`) and guide beside them |
 
 Compilation outputs go to `classes/`. The classpath includes `lib/*.jar` and the sibling SwingBench project's `out/production/swingbench` directory. SwingBench supplies shared graph, Oracle connection and logging utilities, and its compiled classes are included in the application JAR. Unused CPUMonitor, Oracle 12c, OraclePKI and JDeveloper directory properties have been removed.
 
@@ -279,13 +279,16 @@ java -jar jar/waitmonitor.jar -c databases.xml
 ```
 
 The manifest selects `com.dom.waitmonitor.WaitMonitorMain` and references the
-runtime dependency JARs beside it in `jar/`. Keep that directory's JARs together;
-the application JAR alone is not a standalone distribution. Dependencies retain
-their own manifests and service metadata instead of being unpacked into a fat JAR.
+Oracle JARs beside it in `jar/`. Every other library is merged into the application
+JAR. The Oracle ones (the `oracle.jars` property in `build.xml`) stay separate so the
+driver can be swapped. Keep that directory's JARs together; the application JAR
+does not contain a driver. The bundled libraries' licence files are kept under
+`META-INF/licences/`.
 
 `./ant/bin/ant deploy` prepares `dbtimemonitor/lib/` and its launchers. The Unix
-script invokes the release JAR directly and preserves quoted arguments. The
-Windows script anchors itself to its own directory and forwards all arguments.
+script preserves quoted arguments. The Windows script anchors itself to its own
+directory and forwards all arguments. Both load every JAR in `lib/`, so a driver
+with a different file name is picked up; `java -jar` only finds the original names.
 Both use the `bin/` directory as their working directory. For a fresh distribution,
 copy `bin/databases.example.xml` to `bin/databases.xml` and edit the placeholders,
 or supply `-c /path/to/databases.xml`. Deployment does not overwrite an existing

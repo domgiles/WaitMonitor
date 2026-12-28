@@ -19,6 +19,7 @@ class DistributionTests(unittest.TestCase):
             for name in ('dbtimemonitor', 'dbtimemonitor.bat', 'databases.example.xml', 'databases.xml', 'waits-private.csv', 'private.log'):
                 (distribution / 'bin' / name).write_text('test')
             (distribution / 'lib/waitmonitor.jar').write_bytes(b'test jar')
+            (distribution / 'README.md').write_text('readme for users')
             launcher = distribution / 'bin/dbtimemonitor'
             launcher.chmod(0o755)
             subprocess.run([sys.executable, str(ROOT / 'build-support/package-distribution.py'),
@@ -27,7 +28,7 @@ class DistributionTests(unittest.TestCase):
             with zipfile.ZipFile(work / 'out/dbtimemonitor01122026.zip') as archive:
                 names = set(archive.namelist())
                 self.assertIn('dbtimemonitor/bin/databases.example.xml', names)
-                self.assertIn('dbtimemonitor/README.md', names)
+                self.assertEqual(b'readme for users', archive.read('dbtimemonitor/README.md'))
                 self.assertIn('dbtimemonitor/docs/images/terminal-overview.png', names)
                 for path in (ROOT / 'docs/guide').rglob('*'):
                     if path.suffix in ('.md', '.png'):

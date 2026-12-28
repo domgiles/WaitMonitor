@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="ISO-8859-1" ?>
-<project name="Database Time Monitor" default="createjar" basedir="." xmlns:ivy="antlib:org.apache.ivy.ant">
+<!--
+    To do a full deployment, run "ant" with nothing after it. That is the same as "ant deploy":
+    it cleans, compiles, builds waitmonitor.jar and puts a copy that's ready to run in dbtimemonitor/.
+
+    "ant -p" lists the other targets.
+-->
+<project name="Database Time Monitor" default="deploy" basedir="." xmlns:ivy="antlib:org.apache.ivy.ant">
+    <description>
+Database Time Monitor
+
+  ant             full deployment into dbtimemonitor/ (the default, same as "ant deploy")
+  ant run         compile and start it without deploying
+  ant createjar   build jar/waitmonitor.jar only
+    </description>
     <property file="build.properties"/>
     <property name="build.number.file" location="${basedir}/.build/build-number.properties"/>
     <property name="libs" location="${basedir}/lib"/>
@@ -10,6 +23,10 @@
     <property name="run.args" value=""/>
     <property name="run.main.class" value="com.dom.waitmonitor.WaitMonitorMain"/>
     <property name="distribution" location="${basedir}/dbtimemonitor"/>
+    <!-- Kept as separate files beside waitmonitor.jar so that people can swap the Oracle driver.
+         Every other library goes inside waitmonitor.jar. -->
+    <property name="oracle.jars" value="ojdbc*.jar,ons.jar,oraclepki.jar,orai18n.jar,osdt_*.jar,rsi.jar,simplefan.jar,ucp*.jar,xdb.jar,xmlparserv2.jar"/>
+    <property name="licence.files" value="META-INF/LICENSE*,META-INF/NOTICE*"/>
     <property name="javac.debug" value="on"/>
     <!-- Use the same runtime baseline regardless of the JDK running Ant. -->
     <property name="javac.release" value="17"/>
@@ -100,7 +117,7 @@
         <buildnumber file="${build.number.file}"/>
     </target>
 
-    <target name="all" description="Build the project" depends="createjar"/>
+    <target name="all" description="Same as deploy" depends="deploy"/>
 
     <target name="clean" description="Clean the project">
         <delete includeemptydirs="true" quiet="true">
@@ -126,17 +143,21 @@
         </java>
     </target>
 
-    <target name="createjar" depends="clean,compile" description="generate the distribution">
+    <target name="createjar" depends="clean,compile" description="Build jar/waitmonitor.jar only, with the Oracle JARs beside it">
         <copy todir="${jar.dir}">
-            <fileset dir="${libs}" includes="*.jar"/>
+            <fileset dir="${libs}" includes="${oracle.jars}"/>
         </copy>
         <manifestclasspath property="runtime.manifest.classpath" jarfile="${jar.dir}/waitmonitor.jar">
             <classpath><fileset dir="${jar.dir}" includes="*.jar" excludes="waitmonitor.jar"/></classpath>
         </manifestclasspath>
-        <jar destfile="${jar.dir}/waitmonitor.jar">
+        <!-- The libraries share some file names, such as META-INF/LICENSE.txt. Keep the first of each here;
+             every library's own licence files are also kept under META-INF/licences. -->
+        <jar destfile="${jar.dir}/waitmonitor.jar" duplicate="preserve">
             <manifest>
                 <attribute name="Main-Class" value="com.dom.waitmonitor.WaitMonitorMain"/>
                 <attribute name="Class-Path" value="${runtime.manifest.classpath}"/>
+                <!-- Several of the bundled libraries have classes for particular Java versions. -->
+                <attribute name="Multi-Release" value="true"/>
             </manifest>
             <fileset dir="${output.dir}">
                 <include name="**/*.class"/>
@@ -149,9 +170,26 @@
             <fileset dir="${basedir}/resources">
                 <include name="**/**.xsd"/>
             </fileset>
+            <zipgroupfileset dir="${libs}" includes="*.jar" excludes="${oracle.jars}"/>
+            <zipfileset src="${libs}/FastInfoset.jar" includes="${licence.files}" prefix="META-INF/licences/FastInfoset"/>
+            <zipfileset src="${libs}/commons-cli.jar" includes="${licence.files}" prefix="META-INF/licences/commons-cli"/>
+            <zipfileset src="${libs}/commons-codec.jar" includes="${licence.files}" prefix="META-INF/licences/commons-codec"/>
+            <zipfileset src="${libs}/commons-lang3.jar" includes="${licence.files}" prefix="META-INF/licences/commons-lang3"/>
+            <zipfileset src="${libs}/commons-math3.jar" includes="${licence.files}" prefix="META-INF/licences/commons-math3"/>
+            <zipfileset src="${libs}/flatlaf.jar" includes="${licence.files}" prefix="META-INF/licences/flatlaf"/>
+            <zipfileset src="${libs}/istack-commons-runtime.jar" includes="${licence.files}" prefix="META-INF/licences/istack-commons-runtime"/>
+            <zipfileset src="${libs}/jakarta.activation-api.jar" includes="${licence.files}" prefix="META-INF/licences/jakarta.activation-api"/>
+            <zipfileset src="${libs}/jakarta.xml.bind-api.jar" includes="${licence.files}" prefix="META-INF/licences/jakarta.xml.bind-api"/>
+            <zipfileset src="${libs}/jaxb-runtime.jar" includes="${licence.files}" prefix="META-INF/licences/jaxb-runtime"/>
+            <zipfileset src="${libs}/jdom-legacy.jar" includes="${licence.files}" prefix="META-INF/licences/jdom-legacy"/>
+            <zipfileset src="${libs}/stax-ex.jar" includes="${licence.files}" prefix="META-INF/licences/stax-ex"/>
+            <zipfileset src="${libs}/txw2.jar" includes="${licence.files}" prefix="META-INF/licences/txw2"/>
         </jar>
     </target>
-    <target name="deploy" depends="createjar" description="Build the application and its runtime distribution">
+
+    <target name="deploy" depends="createjar" description="FULL DEPLOYMENT (default): clean, compile, build and install into dbtimemonitor/">
+        <!-- Clear out the last deployment's JARs, so that nothing old is left on the classpath. -->
+        <antcall target="clean-deploy"/>
         <copy todir="${distribution}/lib">
             <fileset dir="${jar.dir}" includes="*.jar"/>
         </copy>
@@ -159,11 +197,18 @@
             <fileset dir="${basedir}/dbtimemonitor/bin" includes="dbtimemonitor,dbtimemonitor.bat"/>
         </copy>
         <copy file="${basedir}/resources/examples/databases.xml" tofile="${distribution}/bin/databases.example.xml"/>
+        <!-- The README for people using the tool, and the guide it links to. The one at the top of the
+             source tree is for people building it. -->
+        <copy file="${basedir}/resources/deployment/README.md" todir="${distribution}"/>
+        <copy todir="${distribution}/docs">
+            <fileset dir="${basedir}/docs" includes="guide/*.md,guide/images/*.png,images/*.png"/>
+        </copy>
         <chmod file="${distribution}/bin/dbtimemonitor" perm="755" osfamily="unix"/>
+        <echo message="Deployed to ${distribution}. Start it with bin/dbtimemonitor (bin\dbtimemonitor.bat on Windows)."/>
     </target>
 
-    <target name="clean-deploy">
-        <delete>
+    <target name="clean-deploy" description="Remove the deployed JARs; your databases.xml is left alone">
+        <delete quiet="true">
             <fileset dir="${distribution}/lib" includes="*.jar"/>
         </delete>
     </target>

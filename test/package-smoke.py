@@ -2,6 +2,7 @@
 """Build and exercise the release in temporary directories, without Oracle or a GUI."""
 from pathlib import Path
 import os
+import re
 import argparse
 import subprocess
 import tempfile
@@ -28,6 +29,8 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
     classes, jars, distribution = work / "classes", work / "jar", work / "distribution with spaces"
     classes.mkdir()
     jars.mkdir()
+    (distribution / "lib").mkdir(parents=True)
+    (distribution / "lib/left-over.jar").write_bytes(b"from an older deployment")
     run([options.ant, "deploy", f"-Doutput.dir={classes}",
          f"-Djar.dir={jars}", f"-Ddistribution={distribution}", f"-Dlibs={options.libs.resolve()}",
          f"-Dbuild.number.file={work / 'build.properties'}"], ROOT)
@@ -36,14 +39,34 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
         manifest = archive.read("META-INF/MANIFEST.MF").decode().replace("\r\n ", "")
         assert "Main-Class: com.dom.waitmonitor.WaitMonitorMain" in manifest
         classpath = next(line.split(": ", 1)[1] for line in manifest.splitlines() if line.startswith("Class-Path: "))
-        assert "ojdbc8.jar" in classpath and "jaxb-runtime.jar" in classpath
+        assert "ojdbc8.jar" in classpath.split() and "jaxb-runtime.jar" not in classpath
+        assert "Multi-Release: true" in manifest
         for dependency in classpath.split():
             assert (jars / dependency).is_file(), dependency
-        assert "oracle/jdbc/OracleConnection.class" not in archive.namelist(), "Dependencies must remain separate JARs"
+        names = archive.namelist()
+        assert len(names) == len(set(names)), "Duplicate entries in waitmonitor.jar"
+        assert not any(name.startswith("oracle/") for name in names), "Oracle libraries must remain separate JARs"
+        for bundled in ("com/formdev/flatlaf/FlatLaf.class", "org/apache/commons/cli/Options.class",
+                        "META-INF/services/javax.xml.bind.JAXBContext",
+                        "META-INF/services/dev.tamboui.terminal.BackendProvider",
+                        "META-INF/licences/commons-codec/META-INF/NOTICE.txt"):
+            assert bundled in names, bundled
         schema = ET.fromstring(archive.read("schema/WaitMonitor.xsd"))
         ns = {"x": "http://www.w3.org/2001/XMLSchema"}
         display_name = schema.find(".//x:element[@name='DisplayName']", ns)
         assert display_name is not None and display_name.get("minOccurs", "1") == "1"
+    deployed = {path.name for path in (distribution / "lib").glob("*.jar")}
+    assert deployed == {"waitmonitor.jar", *classpath.split()}, deployed
+    readme = (distribution / "README.md").read_text(encoding="utf-8")
+    links = [link.split("#")[0] for link in re.findall(r"\]\(([^)]+)\)", readme) if not link.startswith("https://")]
+    assert links and all((distribution / link).is_file() for link in links), links
+    for library in options.libs.glob("*.jar"):
+        if library.name in deployed:
+            continue
+        # Anything not deployed beside the application has to be inside it.
+        with zipfile.ZipFile(library) as archive:
+            missing = {name for name in archive.namelist() if name.endswith(".class")} - set(names)
+        assert not missing, (library.name, sorted(missing)[:3])
     for candidate in [jar, distribution / "lib/waitmonitor.jar"]:
         output = run(["java", "-Djava.awt.headless=true", "-jar", str(candidate), "-h"], work)
         assert "usage: parameters:" in output
@@ -74,4 +97,9 @@ with tempfile.TemporaryDirectory(prefix="waitmonitor-package-") as workspace:
         output = run([str(distribution / "bin/dbtimemonitor"), "-u", "monitor", "-p", "dummy",
                       "-cs", "//unused/service", "-d", "My Database --not-an-option", "-h"], work)
         assert "usage: parameters:" in output
-    print("PASS: package manifest, dependencies, resources, legacy passwords, help and launcher argument quoting")
+        # A driver with another name has to be picked up by the launcher.
+        (distribution / "lib/ojdbc8.jar").rename(distribution / "lib/ojdbc-other.jar")
+        output = run(["env", "JDK_JAVA_OPTIONS=-XshowSettings:properties", str(distribution / "bin/dbtimemonitor"), "-h"], work)
+        assert "ojdbc-other.jar" in output and "usage: parameters:" in output
+        run(["java", "-cp", str(distribution / "lib/*") + os.pathsep + str(work), "PackageProbe", str(configuration)], work)
+    print("PASS: package manifest, bundled and separate libraries, driver swap, resources, legacy passwords, help and launcher argument quoting")

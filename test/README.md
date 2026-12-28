@@ -41,8 +41,8 @@ python3 test/package-smoke.py
 ```
 
 This builds with isolated output and build-counter paths in a temporary directory.
-It verifies the manifest, sibling dependency JARs, resources, example configuration
-loading, JAXB services, legacy password compatibility, headless `-h`, and Unix
+It verifies the manifest, the bundled libraries, the separate Oracle JARs, swapping
+the driver, resources, example configuration loading, JAXB services, legacy password compatibility, headless `-h`, and Unix
 launcher quoting from a directory containing spaces. It does not access Oracle,
 change local configuration, or rewrite release output. Windows launcher execution
 requires a Windows test environment and remains outstanding.

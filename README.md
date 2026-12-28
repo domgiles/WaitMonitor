@@ -227,7 +227,7 @@ builds do not publish releases.
 GitHub requires you to sign in to download Actions artifacts.
 
 Each ZIP contains a `dbtimemonitor` directory with the launchers, runtime libraries,
-example configuration, this README and screenshots. `BUILD-INFO.json` records the
+example configuration, a README for users, the guide and screenshots. `BUILD-INFO.json` records the
 application revision. Local `databases.xml`, recordings and logs
 are excluded.
 
@@ -248,14 +248,30 @@ launcher also requires an installed Ant runtime or the matching Ant libraries.
 From the repository root:
 
 ```sh
-./ant/bin/ant run
-./ant/bin/ant run -Drun.args='--enable-ash "Example Database"'
-./ant/bin/ant deploy
+./ant/bin/ant
 ```
 
-`run` uses the repository root as its working directory. `deploy` builds the JAR
-and dependencies into `dbtimemonitor/lib` and installs the launchers and example
-configuration in `dbtimemonitor/bin`. It preserves an existing `databases.xml`.
+That's the full deployment, and the same as `ant deploy`. It cleans, compiles,
+builds `waitmonitor.jar` and puts a copy that's ready to run in `dbtimemonitor`:
+
+- `lib` has `waitmonitor.jar`, which contains the application and its libraries,
+  and the Oracle JARs, which stay separate so you can swap the driver. Each
+  deployment replaces the JARs in there, including any driver you've swapped in.
+- `bin` has the launchers and the example configuration. An existing
+  `databases.xml` is left alone.
+- `README.md` and `docs` are for the people using it. That README comes from
+  `resources/deployment/README.md`, so make any changes there.
+
+To run it without deploying:
+
+```sh
+./ant/bin/ant run
+./ant/bin/ant run -Drun.args='--enable-ash "Example Database"'
+```
+
+`run` uses the repository root as its working directory. `ant -p` lists the other
+targets.
+
 To distribute it, ZIP the deployed `dbtimemonitor` directory after excluding any
 local configuration containing credentials and any CSV recordings or logs.
 

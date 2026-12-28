@@ -48,6 +48,19 @@ Click **Add database…** and carry on with [Setting up your databases](configur
 | `~/.waitmonitor/preferences.properties` | Your choice of white or black |
 | `~/.waitmonitor/ash-consents.properties` | Databases you've allowed with `--enable-ash` |
 
+## Trying a different Oracle driver
+
+The `lib` directory has `waitmonitor.jar`, which is the monitor itself, and the Oracle JARs it uses. They're kept
+separate so you can change them. To try another JDBC driver:
+
+1. Close the monitor.
+2. Move `ojdbc8.jar` out of `lib`. Don't leave two drivers in there, because you can't be sure which one you'd get.
+3. Copy the new one in, `ojdbc11.jar` for example. The file name doesn't matter.
+4. Start the monitor with the script in `bin`, as usual.
+
+If you use a Cloud wallet, change `oraclepki.jar` to the same release as the driver. To go back, swap the old files in
+again.
+
 ## Moving to a newer version
 
 Unzip the new version somewhere fresh and copy `bin/databases.xml` across from the old one. Bring any recordings you want
@@ -58,8 +71,8 @@ to keep as well. Once you're happy, delete the old directory.
 You'll need Java 17 and Ant. From the top of the source tree:
 
 ```sh
-ant deploy
+ant
 ```
 
-That puts a working copy in the `dbtimemonitor` directory. The [README](../../README.md#build-from-source) has the rest,
-including how to run the tests.
+That does the full deployment, and leaves a working copy in the `dbtimemonitor` directory. The
+[README](https://github.com/domgiles/WaitMonitor#build-from-source) has the rest, including how to run the tests.

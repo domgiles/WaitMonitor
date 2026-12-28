@@ -10,6 +10,8 @@ __pycache__/
 # Generated runtime distribution (keep launch scripts and source examples)
 /dbtimemonitor/lib/
 /dbtimemonitor/log/
+/dbtimemonitor/README.md
+/dbtimemonitor/docs/
 /dbtimemonitor/bin/databases*.xml
 
 # Local database configuration and monitoring recordings
