@@ -38,8 +38,8 @@ class DatabaseViewsTest {
         SwingUtilities.invokeAndWait(()->{
             for(Theme.Appearance look:List.of(Theme.Appearance.WHITE,Theme.Appearance.BLACK)) for(boolean online:new boolean[]{true,false}) {
                 Theme.apply(look,false); DatabaseMonitor monitor=monitor(online); monitor.refresh(1000);
-                assertEquals(online,contains(paint(new DatabasePage(monitor,()->true,()->{},()->{}),1000,760),Theme.wait("User I/O")));
-                for(boolean slim:new boolean[]{true,false}) assertEquals(online,contains(paint(new DatabaseStrip(monitor,()->true,slim),900,280),Theme.wait("User I/O")));
+                assertEquals(online,contains(paint(new DatabasePage(monitor,()->true,()->{},()->{},()->{}),1000,760),Theme.wait("User I/O")));
+                for(boolean slim:new boolean[]{true,false}) assertEquals(online,contains(paint(new DatabaseStrip(monitor,()->true,slim,()->{}),900,280),Theme.wait("User I/O")));
             }
         });
     }
@@ -47,7 +47,7 @@ class DatabaseViewsTest {
         SwingUtilities.invokeAndWait(()->{
             DatabaseMonitor online=monitor(true),offline=monitor(false); online.refresh(1000); offline.refresh(1000);
             for(boolean slim:new boolean[]{true,false})
-                assertTrue(new DatabaseStrip(offline,()->true,slim).getPreferredSize().height<new DatabaseStrip(online,()->true,slim).getPreferredSize().height/2);
+                assertTrue(new DatabaseStrip(offline,()->true,slim,()->{}).getPreferredSize().height<new DatabaseStrip(online,()->true,slim,()->{}).getPreferredSize().height/2);
         });
     }
     @Test void theLegendWrapsRatherThanLosingAClass() throws Exception {

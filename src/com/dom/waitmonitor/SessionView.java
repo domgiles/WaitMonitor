@@ -17,9 +17,10 @@ final class SessionView extends Ui.Card {
     private final AtomicBoolean pending=new AtomicBoolean();
     private List<SessionActivity> rows=List.of();
     private SessionDetailsDialog details;
+    private final Ui.Button again;
 
-    SessionView(SessionWorker worker) {
-        super(new BorderLayout(0,12)); this.worker=worker;
+    SessionView(SessionWorker worker,Runnable retry) {
+        super(new BorderLayout(0,12)); this.worker=worker; again=new Ui.Button("Try again",null,Ui.Kind.PLAIN,retry);
         AbstractTableModel model=new AbstractTableModel() {
             final String[] names={"Session : serial / container","User ID","Activity","Samples","SQL ID"};
             @Override public int getRowCount() { return rows.size(); }
@@ -50,7 +51,8 @@ final class SessionView extends Ui.Card {
             column.setPreferredWidth(widths[i]); column.setHeaderRenderer(new WaitEventsTable.HeaderRenderer(i==3));
             column.setCellRenderer(i==2 ? new ActivityRenderer() : i==0 || i==4 ? new CodeRenderer(i==4) : new WaitEventsTable.CellRenderer(i==3,false));
         }
-        add(Ui.heading(Ui.text("Active sessions",1,Font.BOLD),status,legend),BorderLayout.NORTH);
+        JPanel top=Ui.clear(new BorderLayout(12,0)); top.add(Ui.heading(Ui.text("Active sessions",1,Font.BOLD),status,legend),BorderLayout.CENTER); top.add(again,BorderLayout.EAST);
+        add(top,BorderLayout.NORTH);
         add(Ui.scroll(table,()->Theme.now().card()),BorderLayout.CENTER);
         describe();
         worker.changed=()->{
@@ -64,7 +66,7 @@ final class SessionView extends Ui.Card {
             });
         };
     }
-    private void describe() { status.setText(worker.status.replace(" | "," \u00b7 ")); }
+    private void describe() { status.setText(worker.status.replace(" | "," \u00b7 ")); again.setVisible(worker.stopped()); }
     /** ASH is only read while someone is looking at it. */
     void watching(boolean selected) { worker.selected=selected; }
 

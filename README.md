@@ -205,8 +205,9 @@ Add `-debug` to include exception details when troubleshooting:
 ./dbtimemonitor -c /path/to/databases.xml -debug
 ```
 
-A database shown as **Stopped** has a problem that trying again won't fix, such as
-a wrong password: choose **Edit…**, correct it and save. For connection errors,
+If a database can't be reached, the tool makes three tries, five seconds apart, and
+then shows it as **Stopped** with a **Try again** button. If its details are wrong,
+choose **Edit…**, correct them and save. For connection errors,
 check the service name, network access, account status and monitoring privileges.
 If Sessions reports that Diagnostics Pack access is disabled, consult your DBA;
 the application does not enable it automatically.
@@ -298,6 +299,7 @@ Switch to Sessions to see active sessions and their coloured activity proportion
 | Enter | Open selected session details |
 | Left / Right | Scroll SQL horizontally |
 | `r` | Start / stop CSV recording |
+| `t` | Try again with a database that has stopped |
 | `+` / `-` | Increase / decrease refresh interval (1-10 seconds) |
 | `f` | Toggle foreground / combined monitoring |
 | `p` / Space | Pause / resume the display; monitoring and recording continue |

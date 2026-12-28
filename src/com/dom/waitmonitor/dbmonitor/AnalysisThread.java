@@ -34,6 +34,7 @@ public class AnalysisThread implements Runnable {
     private WalletCredentials wallet;
     private int databaseVersion = 10;
     private volatile String errorMessage = null;
+    private volatile int nextTry = 1;
 
 
     public AnalysisThread(String username, String password, String connectString, String credentials, Preference preference) throws Exception, Error {
@@ -88,8 +89,11 @@ public class AnalysisThread implements Runnable {
 
     private void resetBaselines() { calculator.reset(); }
 
-    protected void waitBeforeRetry(int failures) throws InterruptedException {
-        Thread.sleep(RetryPolicy.delayMillis(failures));
+    /** While the database isn't answering, which of the RetryPolicy.ATTEMPTS comes next. */
+    public int getNextTry() { return nextTry; }
+
+    protected void waitBeforeRetry(int nextTry) throws InterruptedException {
+        Thread.sleep(RetryPolicy.DELAY_MILLIS);
     }
 
     private ResultSet executeQuery(PreparedStatement statement) throws SQLException {
@@ -100,10 +104,14 @@ public class AnalysisThread implements Runnable {
     public AnalysisThread() { this(System::nanoTime); }
     public AnalysisThread(java.util.function.LongSupplier clock) { this.clock = java.util.Objects.requireNonNull(clock); }
 
+    /** Returns when interrupted, or once it has given up on the database. It can then be run again. */
     public void run() {
         Connection connection = null;
         int counter = 0;
-        int failures = 0;
+        boolean waiting = false;
+        RetryPolicy.Tries tries = new RetryPolicy.Tries();
+        inError = false;
+        errorMessage = null;
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
@@ -111,7 +119,8 @@ public class AnalysisThread implements Runnable {
                     if (Thread.currentThread().isInterrupted()) break;
                     if (counter % 10 == 0) findCPUCount(connection);
                     pollWaitEvents(connection);
-                    failures = 0;
+                    tries.worked();
+                    waiting = false;
                     Thread.sleep(preference.getRefreshRate());
                     counter++;
                 } catch (InterruptedException e) {
@@ -123,15 +132,16 @@ public class AnalysisThread implements Runnable {
                     inError = true;
                     closeConnection(connection);
                     connection = null;
-                    if (!RetryPolicy.isRetryable(e)) {
-                        com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Monitoring stopped after a non-retryable failure",e);
+                    if (!tries.again(e)) {
+                        com.dom.waitmonitor.ErrorReporter.report(logger,Level.SEVERE,"Monitoring has stopped trying to reach the database",e);
                         break;
                     }
-                    if (failures == 0) com.dom.waitmonitor.ErrorReporter.report(logger,Level.WARNING,"Database unavailable; monitoring will retry",e);
-                    failures++;
+                    if (!waiting) com.dom.waitmonitor.ErrorReporter.report(logger,Level.WARNING,"Database unavailable; monitoring will retry",e);
+                    waiting = true;
+                    nextTry = tries.next();
                     resetBaselines();
                     counter = 0;
-                    waitBeforeRetry(failures);
+                    waitBeforeRetry(nextTry);
                 }
             }
         } catch (InterruptedException e) {

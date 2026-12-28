@@ -24,12 +24,12 @@ final class DatabaseMonitor {
     private final WorkerGroup workers=new WorkerGroup();
     private final String failure;
     private final Deque<Point> points=new ArrayDeque<>();
-    private volatile boolean ended;
     private SampleSnapshot sample=SampleSnapshot.empty();
     private State state=State.CONNECTING;
     private String message="";
     private long sequence;
     private boolean gap;
+    private int nextTry=1;
 
     /** @param sessions null when Active Session History isn't enabled */
     DatabaseMonitor(MonitoredDatabase database,MonitorSource source,SessionWorker sessions) { this(database,source,sessions,null); }
@@ -38,7 +38,7 @@ final class DatabaseMonitor {
     private DatabaseMonitor(MonitoredDatabase database,MonitorSource source,SessionWorker sessions,String failure) {
         this.database=database; this.source=source; this.sessions=sessions; this.failure=failure;
         if(failure!=null) { state=State.STOPPED; message=failure; }
-        if(source!=null) workers.add("waitmonitor-poll "+database.getDisplayName(),()->{ try { source.monitor.run(); } finally { ended=true; } });
+        if(source!=null) workers.add("waitmonitor-poll "+database.getDisplayName(),source);
         if(sessions!=null) workers.add("waitmonitor-ash "+database.getDisplayName(),sessions);
     }
 
@@ -52,6 +52,16 @@ final class DatabaseMonitor {
     double activeSessions() { return points.isEmpty() ? 0 : points.getLast().total(); }
     boolean measured() { return !points.isEmpty() && connected(); }
 
+    /** Which try comes next, while it isn't answering. */
+    int nextTry() { return nextTry; }
+    /** Whether it has given up, and could be asked to try again. A configuration that can't work has to be edited instead. */
+    boolean canRetry() { return source!=null && (state==State.STOPPED || (sessions!=null && sessions.stopped())); }
+    /** Tries again with whatever has given up: the figures, the sessions or both. */
+    void retry() {
+        if(source==null) return;
+        if(source.stopped()) { source.retry(); state=State.CONNECTING; message=""; }
+        if(sessions!=null) sessions.retry();
+    }
     void start() { workers.start(); }
     void requestStop() { workers.requestStop(); }
     /** Waits for the workers, so never call it on the Swing event thread. */
@@ -61,13 +71,13 @@ final class DatabaseMonitor {
     boolean refresh(int refreshMillis) {
         if(source==null) return false;
         AnalysisThread monitor=source.monitor;
-        State before=state; String said=message;
+        State before=state; String said=message; int numbered=nextTry; nextTry=monitor.getNextTry();
         if(monitor.isConnected()) { state=State.CONNECTED; message=""; }
-        else if(ended) { state=State.STOPPED; message=Objects.requireNonNullElse(monitor.getErrorMessage(),"Monitoring has stopped."); }
+        else if(source.stopped()) { state=State.STOPPED; message=Objects.requireNonNullElse(monitor.getErrorMessage(),"Monitoring has stopped."); }
         else if(monitor.isInError()) { state=State.RETRYING; message=Objects.requireNonNullElse(monitor.getErrorMessage(),"The database isn\u2019t answering."); }
         else if(state!=State.CONNECTED) { state=State.CONNECTING; message=""; }
         if(!connected()) gap=true;
-        boolean changed=state!=before || !message.equals(said);
+        boolean changed=state!=before || !message.equals(said) || (state==State.RETRYING && nextTry!=numbered);
         SampleSnapshot latest=monitor.getSnapshot();
         if(connected() && latest.getSequence()>sequence) {
             sequence=latest.getSequence(); sample=latest;

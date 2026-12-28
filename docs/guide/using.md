@@ -135,6 +135,7 @@ for the keys. These are the ones you'll use most:
 | Tab | Switches between the overview and sessions |
 | Up, Down, Enter | Picks a session and opens it |
 | `r` | Starts and stops recording |
+| `t` | Tries again with a database that has stopped |
 | `+` and `-` | Changes the refresh interval |
 | Space | Pauses the display |
 | `q` | Quits |
@@ -144,12 +145,18 @@ like gibberish, add `--ascii`.
 
 ## When something's wrong
 
-**No answer** means the connection was lost or timed out. The monitor keeps trying, and the chart picks up again when the
-database does.
+**No answer** means the monitor can't reach the database at the moment. It makes three tries, waiting five seconds between
+them, and the list on the left shows which try is next. If the database comes back in that time, the chart carries on with
+a gap where it was away.
 
-**Stopped** means it hit a problem and won't try again. A wrong password, a locked account, missing grants and a listener
-that isn't running can all cause it. The message on the card gives you a pointer. Once you've sorted it out, click
-**Edit…** and then **Save** to start it again.
+**Stopped** means it's given up, and it won't bother the database again until you ask it to. Have a look at the message,
+sort out the problem and click **Try again** for another three tries. You'll find the button on the database's card, on
+its own page and in the small window, or you can right-click the database in the list.
+
+If the username, password or connect string needs changing, use **Edit…** instead. It connects again when you save.
+
+A wrong password, a locked account or a missing grant stops it on the first try. Trying a bad password over and over is
+a good way to get an account locked.
 
 **The chart is empty but it says Connected.** The database may just be idle. The first reading also needs a second one to
 compare with, so give it a few seconds.

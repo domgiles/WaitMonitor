@@ -20,13 +20,14 @@ final class DatabasePage extends JPanel {
         waits=new Ui.Figure("Waits","Waits counted since the last refresh");
     private final Ui.Legend legend=new Ui.Legend(true);
     private final DatabaseDialog.Note problem=new DatabaseDialog.Note();
-    private final Ui.Card problemCard=new Ui.Card(new BorderLayout());
+    private final Ui.Card problemCard=new Ui.Card(new BorderLayout(12,0));
+    private final Ui.Button again;
     private final WaitHistoryChart chart;
     private final WaitEventsTable events=new WaitEventsTable(10,26,WaitEventsTable.Column.values());
     private final SessionView sessions;
     private boolean showing;
 
-    DatabasePage(DatabaseMonitor monitor,BooleanSupplier rescale,Runnable edit,Runnable remove) {
+    DatabasePage(DatabaseMonitor monitor,BooleanSupplier rescale,Runnable edit,Runnable remove,Runnable retry) {
         super(new BorderLayout()); this.monitor=monitor; setOpaque(false);
         ButtonGroup group=new ButtonGroup(); group.add(overviewTab); group.add(sessionsTab); overviewTab.setSelected(true);
         overviewTab.addActionListener(event->turn()); sessionsTab.addActionListener(event->turn());
@@ -46,16 +47,25 @@ final class DatabasePage extends JPanel {
         Ui.Card top=new Ui.Card(new BorderLayout(0,8));
         top.add(Ui.heading(Ui.text("Top wait events",1,Font.BOLD),Ui.muted("since the last refresh",-1),null),BorderLayout.NORTH);
         top.add(events,BorderLayout.CENTER);
-        problem.setRows(1); problemCard.add(problem);
-        JPanel body=Ui.clear(new BorderLayout(0,14)); body.setBorder(Ui.pad(16,16,16,16));
+        problem.setRows(1); again=new Ui.Button("Try again",null,Ui.Kind.PLAIN,retry); problem.setBorder(Ui.pad(6,0,0,0)); problemCard.add(problem,BorderLayout.CENTER); problemCard.add(Ui.row(0,again),BorderLayout.EAST);
+        JPanel body=new Body(); body.setBorder(Ui.pad(16,16,16,16));
         body.add(problemCard,BorderLayout.NORTH); body.add(history,BorderLayout.CENTER); body.add(top,BorderLayout.SOUTH);
-        JPanel overview=Ui.clear(new BorderLayout()); overview.add(figures,BorderLayout.NORTH); overview.add(body,BorderLayout.CENTER);
+        JPanel overview=Ui.clear(new BorderLayout()); overview.add(figures,BorderLayout.NORTH); overview.add(Ui.scroll(body,()->Theme.now().ground()),BorderLayout.CENTER);
 
         JPanel activity=Ui.clear(new BorderLayout()); activity.setBorder(Ui.pad(16,16,16,16));
-        sessions=monitor.sessions==null ? null : new SessionView(monitor.sessions);
+        sessions=monitor.sessions==null ? null : new SessionView(monitor.sessions,retry);
         if(sessions!=null) activity.add(sessions,BorderLayout.CENTER); else activity.add(turnedOff(edit),BorderLayout.NORTH);
         views.add(overview,"overview"); views.add(activity,"sessions"); add(views,BorderLayout.CENTER);
         update();
+    }
+    /** Fills the space there is, with the chart giving way first, and scrolls once the chart can't get any shorter. */
+    private static final class Body extends JPanel implements Scrollable {
+        Body() { super(new BorderLayout(0,14)); setOpaque(false); }
+        public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        public int getScrollableUnitIncrement(Rectangle visible,int orientation,int direction) { return 18; }
+        public int getScrollableBlockIncrement(Rectangle visible,int orientation,int direction) { return visible.height; }
+        public boolean getScrollableTracksViewportWidth() { return true; }
+        public boolean getScrollableTracksViewportHeight() { return getParent().getHeight()>=getPreferredSize().height-110; }
     }
     private static JComponent turnedOff(Runnable edit) {
         Ui.Card card=new Ui.Card(new BorderLayout(0,10));
@@ -73,7 +83,7 @@ final class DatabasePage extends JPanel {
     void openSessions() { sessionsTab.setSelected(true); turn(); }
 
     void update() {
-        problemCard.setVisible(!monitor.message().isEmpty()); problem.say(monitor.message(),true);
+        problemCard.setVisible(!monitor.message().isEmpty()); problem.say(monitor.message(),true); again.setVisible(monitor.state()==DatabaseMonitor.State.STOPPED && monitor.canRetry());
         Map<String,WaitEvent> classes=monitor.measured() ? monitor.sample().getClasses() : Map.of();
         double total=0; long count=0; WaitEvent most=null,onCpu=classes.get("CPU Time");
         for(WaitEvent event:classes.values()) {

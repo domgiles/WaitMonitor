@@ -18,6 +18,8 @@ final class SessionWorker implements Runnable {
     volatile List<SessionActivity> rows=List.of();
     volatile String status="Select Sessions to load recent activity";
     volatile Runnable changed=()->{};
+    private final java.util.concurrent.Semaphore again=new java.util.concurrent.Semaphore(0);
+    private volatile boolean stopped;
     SessionWorker(MonitoredDatabase database,AshConsent consent,boolean newlyConfirmed) {
         this.database=database; this.consent=consent; this.newlyConfirmed=newlyConfirmed;
     }
@@ -72,8 +74,14 @@ final class SessionWorker implements Runnable {
             confirmedIdentity=identity;
         }
     }
+    /** Whether it has given up on the database, and waits to be told to try again. */
+    boolean stopped() { return stopped; }
+    synchronized void retry() {
+        if(!stopped) return;
+        status="Connecting"; stopped=false; again.release(); changed.run();
+    }
     @Override public void run() {
-        int failures=0;
+        RetryPolicy.Tries tries=new RetryPolicy.Tries();
         try {
         while(!Thread.currentThread().isInterrupted()) {
             try {
@@ -83,14 +91,13 @@ final class SessionWorker implements Runnable {
                     Connection connection=MonitorConnections.connect(database.getUsername(),WaitMonitorFactory.decryptPassword(database.getPassword()),
                         "jdbc:oracle:thin:@"+database.getConnectString(),wallet)) {
                     authorize(connection);
-                    failures=0;
                     detailsAvailable=true;
                     long nextPoll=0;
                     while(!Thread.currentThread().isInterrupted()) {
                         DetailRequest request=requests.poll();
                         if(request!=null) request.execute(connection);
                         if(selected && System.nanoTime()>=nextPoll) {
-                            rows=SessionActivity.read(connection);
+                            rows=SessionActivity.read(connection); tries.worked();
                             status="Updated "+java.time.LocalTime.now().withNano(0)+" | last 60 seconds | top 20 | local instance | active samples";
                             changed.run();
                             nextPoll=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
@@ -104,8 +111,10 @@ final class SessionWorker implements Runnable {
                 stopDetails(e);
                 rows=List.of(); status=ErrorReporter.describe(e); changed.run();
                 ErrorReporter.report(Logger.getLogger(SessionWorker.class.getName()),Level.WARNING,"Session activity unavailable",e);
-                if(!RetryPolicy.isRetryable(e)) return;
-                try { Thread.sleep(RetryPolicy.delayMillis(++failures)); }
+                try {
+                    if(tries.again(e)) Thread.sleep(RetryPolicy.DELAY_MILLIS);
+                    else { stopped=true; changed.run(); again.acquire(); tries=new RetryPolicy.Tries(); }
+                }
                 catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             }
         }

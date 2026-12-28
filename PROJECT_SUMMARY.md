@@ -61,11 +61,12 @@ limits, not a guaranteed total wall-clock deadline across DNS, multiple addresse
 wallet processing and cancellation; connection-descriptor settings may override
 driver properties. Interruption alone cannot guarantee cancellation.
 
-Recoverable JDBC errors, transient errors and SQLState class 08 failures trigger
-reconnection with exponential backoff and jitter, capped at 30 seconds. Successful
-polling resets backoff. Known authentication, privilege, SQL syntax and malformed
-connection-name failures stop that monitor rather than retrying endlessly.
-Unknown failures also stop it. Baselines are cleared on reconnection so counters
+A database that can't be reached gets three tries, five seconds apart
+(`RetryPolicy`), and then waits until the user asks for another go with **Try
+again**, or `t` in the terminal. A working connection that drops gets three tries
+to reconnect. Known authentication, privilege, SQL syntax and malformed
+connection-name failures, and anything that isn't a database error, stop at once.
+The ASH worker follows the same rules with its own connection. Baselines are cleared on reconnection so counters
 from different sessions are not subtracted. The last published values remain
 available while the monitor is unavailable.
 
@@ -336,7 +337,7 @@ legacy logging initializer.
 ## Operational limits
 
 - A graphical desktop and an Oracle connection with access to the queried performance views are required. Use an account granted the necessary access; `SYSTEM` is not intrinsically required.
-- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. Recoverable polling failures now reconnect; non-retryable failures stop only that monitor. Normal shutdown cancels the worker group and waits up to five seconds.
+- Connection validation and retry logic exist. An exception escaping the polling loop marks that monitor as failed, logs the error and closes its connection; other monitors continue. Interruption stops the worker and preserves the interrupt flag. A monitor that gives up doesn't affect the others. Normal shutdown cancels the worker group and waits up to five seconds.
 - Chart and table updates run on the Swing event-dispatch thread. One Swing timer looks for new samples twice a second and redraws only what changed.
 - Chart history is bounded at 120 samples. File recording is separate and must be enabled explicitly.
 - The code contains Oracle version-specific queries and platform-specific launch scripts, but no tested Java/Oracle/platform compatibility matrix is provided here.
@@ -380,7 +381,7 @@ of their previous wait event. These are sampled proportions, not wait durations.
 The view queries V$ACTIVE_SESSION_HISTORY only, never AWR/DBA_HIST views.
 
 The independent session worker owns its JDBC connection/wallet, uses bounded
-connection/read/query timeouts and recoverable-error backoff, and participates in
+connection/read/query timeouts and the same limited retries, and participates in
 normal worker shutdown. Disabled pack settings, missing privileges and identity
 mismatches leave the overview and CSV recording operational. No ASH polling occurs
 while Overview is selected; initial CLI consent validation can connect and persist

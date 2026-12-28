@@ -27,11 +27,11 @@ class ConnectionRecoveryTest {
         for(int i=0;i<20;i++) assertSame(connection,monitor.getAndValidateConnection(connection));
         assertEquals(0,validations.get()); assertEquals(0,opens.get());
     }
-    @Test void retriesOnlyKnownTransientFailures() {
+    @Test void retriesConnectionFailuresButNotOnesThatWouldOnlyRepeat() {
         assertTrue(RetryPolicy.isRetryable(new SQLRecoverableException("network")));
         assertTrue(RetryPolicy.isRetryable(new SQLTimeoutException("timeout")));
         assertTrue(RetryPolicy.isRetryable(new SQLException("connection lost", "08006")));
-        assertFalse(RetryPolicy.isRetryable(new SQLException("unknown SQL error")));
+        assertTrue(RetryPolicy.isRetryable(new SQLException("no listener", "66000", 12541)));
         assertFalse(RetryPolicy.isRetryable(new IllegalArgumentException("invalid wallet")));
         for (int code : new int[]{1017,28000,28001,1031,942,12154,17067,28759,29024}) {
             assertFalse(RetryPolicy.isRetryable(new SQLRecoverableException("permanent", "08006", code)));
@@ -41,15 +41,17 @@ class ConnectionRecoveryTest {
         assertFalse(RetryPolicy.isRetryable(outer));
     }
 
-    @Test void backoffHasJitterAndNeverExceedsThirtySeconds() {
-        for (int failures : new int[]{1,2,3,10,Integer.MAX_VALUE}) {
-            for (int i=0; i<20; i++) {
-                long delay = RetryPolicy.delayMillis(failures);
-                assertTrue(delay >= 500 && delay <= 30000);
-                if (failures == 1) assertTrue(delay <= 1000);
-                if (failures >= 10) assertTrue(delay >= 15000);
-            }
-        }
+    @Test void threeTriesAreMadeAndAWorkingConnectionThatDropsGetsThreeMore() {
+        assertEquals(3, RetryPolicy.ATTEMPTS); assertEquals(5000, RetryPolicy.DELAY_MILLIS);
+        SQLException outage = new SQLRecoverableException("outage");
+        RetryPolicy.Tries tries = new RetryPolicy.Tries();
+        assertTrue(tries.again(outage)); assertEquals(2, tries.next());
+        assertTrue(tries.again(outage)); assertEquals(3, tries.next());
+        assertFalse(tries.again(outage));
+        tries.worked();
+        assertTrue(tries.again(outage)); assertEquals(1, tries.next()); // The drop itself wasn't a try.
+        assertTrue(tries.again(outage)); assertTrue(tries.again(outage)); assertFalse(tries.again(outage));
+        assertFalse(new RetryPolicy.Tries().again(new SQLException("wrong password", "72000", 1017)));
     }
 
     @Test void connectionDeadlinesAreLocalAndAdministrativeUserSyntaxIsPreserved() throws Exception {
@@ -107,7 +109,7 @@ class ConnectionRecoveryTest {
                 if (attempts.incrementAndGet() == 1) throw new SQLRecoverableException("synthetic disconnect");
                 throw new SQLException("synthetic authentication failure", "28000", 1017);
             }
-            @Override protected void waitBeforeRetry(int failures) { assertEquals(1, failures); waits.incrementAndGet(); }
+            @Override protected void waitBeforeRetry(int nextTry) { assertEquals(2, nextTry); waits.incrementAndGet(); }
         };
         Logger logger = Logger.getLogger(AnalysisThread.class.getName());
         boolean parent = logger.getUseParentHandlers();

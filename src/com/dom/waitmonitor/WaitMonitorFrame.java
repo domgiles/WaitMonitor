@@ -140,9 +140,9 @@ public final class WaitMonitorFrame extends JFrame {
     private void insert(DatabaseMonitor monitor,int index) {
         monitors.add(index,monitor);
         entries.put(monitor,new Entry(monitor));
-        pages.put(monitor,new DatabasePage(monitor,preferences::isDynamicallyReset,()->edit(monitor),()->askToRemove(monitor)));
-        cards.put(monitor,new DatabaseStrip(monitor,preferences::isDynamicallyReset,false));
-        bands.put(monitor,new DatabaseStrip(monitor,preferences::isDynamicallyReset,true));
+        pages.put(monitor,new DatabasePage(monitor,preferences::isDynamicallyReset,()->edit(monitor),()->askToRemove(monitor),()->retry(monitor)));
+        cards.put(monitor,new DatabaseStrip(monitor,preferences::isDynamicallyReset,false,()->retry(monitor)));
+        bands.put(monitor,new DatabaseStrip(monitor,preferences::isDynamicallyReset,true,()->retry(monitor)));
         if(started && !shutdownRequested) monitor.start();
         arrange();
     }
@@ -243,11 +243,14 @@ public final class WaitMonitorFrame extends JFrame {
     DatabasePage page(DatabaseMonitor monitor) { return pages.get(monitor); }
     private void watch() { pages.forEach((monitor,page)->page.showing(!small && monitor==selected)); }
 
+    private void update(DatabaseMonitor monitor) { entries.get(monitor).update(); pages.get(monitor).update(); cards.get(monitor).update(); bands.get(monitor).update(); }
+    /** Tries a database that had been given up on. */
+    void retry(DatabaseMonitor monitor) { if(!shutdownRequested && monitors.contains(monitor)) { monitor.retry(); update(monitor); describe(); } }
     /** Takes in new samples and redraws what changed. */
     void refresh() {
         boolean any=false;
         for(DatabaseMonitor monitor:monitors) if(monitor.refresh(preferences.getRefreshRate())) {
-            any=true; entries.get(monitor).update(); pages.get(monitor).update(); cards.get(monitor).update(); bands.get(monitor).update();
+            any=true; update(monitor);
         }
         if(any) {
             showClasses();
@@ -443,8 +446,14 @@ public final class WaitMonitorFrame extends JFrame {
             addActionListener(event->select(monitor)); update();
         }
         private JPopupMenu menu() {
-            JPopupMenu menu=new JPopupMenu(); JMenuItem edit=new JMenuItem("Edit\u2026"),remove=new JMenuItem("Remove\u2026");
-            edit.addActionListener(event->edit(monitor)); remove.addActionListener(event->askToRemove(monitor)); menu.add(edit); menu.add(remove); return menu;
+            JPopupMenu menu=new JPopupMenu(); JMenuItem again=new JMenuItem("Try again"),edit=new JMenuItem("Edit\u2026"),remove=new JMenuItem("Remove\u2026");
+            edit.addActionListener(event->edit(monitor)); remove.addActionListener(event->askToRemove(monitor)); again.addActionListener(event->retry(monitor)); menu.add(again); menu.add(edit); menu.add(remove);
+            menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+                @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent event) { again.setEnabled(monitor.canRetry()); }
+                @Override public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent event) { }
+                @Override public void popupMenuCanceled(javax.swing.event.PopupMenuEvent event) { }
+            });
+            return menu;
         }
         void update() { if(monitor!=null) { DatabaseStrip.Status.show(pill,monitor); line.setText(DatabaseStrip.Status.line(monitor)); } }
         @Override public void updateUI() { setUI(new javax.swing.plaf.basic.BasicToggleButtonUI()); setContentAreaFilled(false); setOpaque(false); setFocusPainted(false); if(getComponentPopupMenu()!=null) SwingUtilities.updateComponentTreeUI(getComponentPopupMenu()); }

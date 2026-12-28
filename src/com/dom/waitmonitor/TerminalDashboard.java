@@ -45,7 +45,7 @@ final class TerminalDashboard {
         MonitoredDatabase initialDatabase=initial==null ? configuration.getMonitoredDatabase().get(0) : AshConsent.target(configuration,initial);
         for(MonitoredDatabase db:configuration.getMonitoredDatabase()) {
             MonitorSource source=factory.create(db,preferences); sources.add(source);
-            workers.add("waitmonitor-terminal-poll-"+sources.size(),source.monitor);
+            workers.add("waitmonitor-terminal-poll-"+sources.size(),source);
             boolean allowed=com.dom.waitmonitor.ash.AshAccess.forMonitor(db).isPresent() || db==confirmed
                 || (consent!=null && db.getActiveSessionHistory()==null && consent.hasCandidate(db));
             SessionWorker session=allowed ? new SessionWorker(db,consent,db==confirmed) : null;
@@ -102,6 +102,7 @@ final class TerminalDashboard {
             detailRequest++; details=null; loadingDetails=false; scroll=0; selectedSession=null; selectAsh(); return true;
         }
         if(key.isKey(KeyCode.TAB) && details==null && !loadingDetails) { sessionView=!sessionView; selectAsh(); scroll=0; return true; }
+        if(key.isCharIgnoreCase('t')) { sources.get(current).retry(); if(sessions.get(current)!=null) sessions.get(current).retry(); return true; }
         if(key.isCharIgnoreCase('r')) {
             if(recordingPending) return true;
             recordingPending=true;
@@ -167,7 +168,9 @@ final class TerminalDashboard {
         if(width<40 || height<10) { text(buffer,0,0,width,"Terminal too small; resize (q quits)",green); return; }
         MonitorSource source=sources.get(current);
         text(buffer,0,0,width,title+" | "+source.database.getDisplayName()+" ("+(current+1)+"/"+sources.size()+") | "+(sessionView?"Sessions":"Overview"),green.bold());
-        String status=source.monitor.isConnected()?"Connected":source.monitor.isInError()?source.monitor.getErrorMessage():"Connecting...";
+        String status=source.monitor.isConnected()?"Connected":source.stopped()?"Stopped, press t to try again: "+source.monitor.getErrorMessage()
+            :source.monitor.isInError()?"Trying again ("+source.monitor.getNextTry()+" of "+com.dom.waitmonitor.dbmonitor.RetryPolicy.ATTEMPTS+"): "+source.monitor.getErrorMessage():"Connecting...";
+        if(sessionView && sessions.get(current)!=null && sessions.get(current).stopped() && !source.stopped()) status+=" | Sessions stopped, press t to try again";
         if(source.monitor.getSnapshot().getTimestampMillis()>0) status+=" | sample age "+Math.max(0,(System.currentTimeMillis()-source.monitor.getSnapshot().getTimestampMillis())/1000)+"s";
         text(buffer,0,1,width,status+" | "+preferences.getRefreshRate()/1000+"s | "+(preferences.getMonitoredEvents()==Preference.EventTypes.ForegroundOnly?"Foreground":"Combined")+" | "+(recording?"RECORDING":"Recording off"),muted);
         if(legend) {
@@ -188,7 +191,7 @@ final class TerminalDashboard {
         if(paused) { text(buffer,0,0,width,"PAUSED DISPLAY - p resume | q quit",green); frozen=buffer.copy(); }
     }
     private void renderHelp(Buffer buffer,int width,int height) {
-        String[] lines={"Overview: CPU and wait-class history, top wait events.","Sessions: active samples over the last 60 seconds; local instance.","Up/Down or PgUp/PgDn selects a session; Enter opens details.","Details: Tab switches sampled/current SQL; Up/Down scrolls; Esc returns.","Pause freezes display only; database polling and recording continue.","ASH polls only for the selected Sessions view, after consent.","All configured databases continue overview monitoring.","Chart colours follow the desktop colour key. --ascii uses simple blocks.","+/- changes refresh interval (1-10s); f toggles foreground/combined."};
+        String[] lines={"Overview: CPU and wait-class history, top wait events.","Sessions: active samples over the last 60 seconds; local instance.","Up/Down or PgUp/PgDn selects a session; Enter opens details.","Details: Tab switches sampled/current SQL; Up/Down scrolls; Esc returns.","Pause freezes display only; database polling and recording continue.","ASH polls only for the selected Sessions view, after consent.","All configured databases continue overview monitoring.","Chart colours follow the desktop colour key. --ascii uses simple blocks.","+/- changes refresh interval (1-10s); f toggles foreground/combined.","t tries again with a database that has stopped after three tries."};
         for(int i=0;i<lines.length && i<height-5;i++) text(buffer,1,i+3,width-2,lines[i],green);
     }
     private void renderOverview(Buffer buffer,int width,int height,MonitorSource source) {

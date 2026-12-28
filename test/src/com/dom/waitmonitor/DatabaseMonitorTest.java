@@ -64,6 +64,28 @@ class DatabaseMonitorTest {
             first.refresh(1000); assertEquals(DatabaseMonitor.State.STOPPED,first.state());
         } finally { second.close(); }
     }
+    private static void waitFor(java.util.function.BooleanSupplier condition) throws Exception {
+        long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        while(!condition.getAsBoolean()) { assertTrue(System.nanoTime()<end,"Timed out"); Thread.sleep(5); }
+    }
+    @Test void aDatabaseThatGaveUpOnlyTriesAgainWhenAsked() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger runs=new java.util.concurrent.atomic.AtomicInteger();
+        MonitoredDatabase database=new MonitoredDatabase(); database.setDisplayName("Test"); database.setConnectString("//host/service");
+        DatabaseMonitor monitor=new DatabaseMonitor(database,new MonitorSource(database,new AnalysisThread() {
+            @Override public void run() { runs.incrementAndGet(); }
+            @Override public String getErrorMessage() { return "No listener"; }
+        }),null);
+        assertFalse(monitor.canRetry()); monitor.retry(); // Nothing to do yet, and it mustn't be saved up for later.
+        monitor.start();
+        try {
+            waitFor(()->{ monitor.refresh(1000); return monitor.state()==DatabaseMonitor.State.STOPPED; });
+            assertTrue(monitor.canRetry()); assertEquals("No listener",monitor.message()); Thread.sleep(50); assertEquals(1,runs.get());
+            monitor.retry(); monitor.retry(); // A double click is one more go.
+            assertEquals(DatabaseMonitor.State.CONNECTING,monitor.state()); assertEquals("",monitor.message());
+            waitFor(()->runs.get()==2); Thread.sleep(50); assertTrue(runs.get()<=3);
+        } finally { monitor.close(); }
+        assertFalse(DatabaseMonitor.failed(database,"Bad settings").canRetry());
+    }
     @Test void axisStepsAreRoundAndCoresDoNotFlattenASmallLoad() {
         assertEquals(2,WaitHistoryChart.step(8.6,5),1e-9); assertEquals(.05,WaitHistoryChart.step(.2,5),1e-9); assertEquals(50,WaitHistoryChart.step(210,5),1e-9);
         assertTrue(WaitHistoryChart.showCores(8,3.4)); assertFalse(WaitHistoryChart.showCores(128,2)); assertFalse(WaitHistoryChart.showCores(0,2));

@@ -36,15 +36,19 @@ class WorkerFailureTest {
         logger.setUseParentHandlers(parentHandlers);
     }
 
-    @Test void monitorFailureDoesNotTerminateApplication() {
+    @Test void monitorFailureStopsAfterThreeTriesWithoutTerminatingApplication() {
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
         AnalysisThread monitor = new AnalysisThread() {
             @Override public Connection getAndValidateConnection(Connection ignored) throws Exception {
+                attempts.incrementAndGet();
                 throw new SQLException("synthetic monitoring failure");
             }
+            @Override protected void waitBeforeRetry(int nextTry) { }
         };
         monitor.run();
         assertFalse(monitor.isConnected());
         assertTrue(monitor.isInError());
+        assertEquals(3, attempts.get());
         assertTrue(monitor.getErrorMessage().contains("database availability"));
         assertTrue(diagnostics.stream().anyMatch(record -> record.getLevel() == Level.SEVERE
                 && record.getThrown() == null));
